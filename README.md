@@ -106,6 +106,13 @@ Download the latest files from the [Releases](../../releases/latest) page:
 - `Ritmo-6.clap` → copy to `C:\Program Files\Common Files\CLAP`
 - `Ritmo-6.exe` → standalone app (space bar = start/stop)
 
+On macOS (Apple Silicon and Intel, macOS 11 or later), unzip `Ritmo-6-macOS.zip`:
+- `Ritmo-6.vst3` → copy to `~/Library/Audio/Plug-Ins/VST3`
+- `Ritmo-6.clap` → copy to `~/Library/Audio/Plug-Ins/CLAP`
+- `Ritmo-6.app` → copy to `Applications`
+
+No Audio Unit yet, so Logic Pro and GarageBand can't load it (Ableton Live, Bitwig, Reaper, Cubase, Studio One can).
+
 Then rescan plugins in your DAW. The plugin appears under the vendor **Geranium**.
 
 MIDI: notes 36–41 = voices A–F · 42–57 = programs 1–16 · 58+ = hold to play.
@@ -129,6 +136,11 @@ ASIO in the standalone app: `cargo build --release --features ritmo6/asio` with 
 Steinberg's ASIO SDK (used under its GPL-3 option) and `LIBCLANG_PATH` to a folder holding `libclang.dll`.
 `bundle.ps1` fetches both into `target/` by itself (the SDK from steinberg.net, libclang with pip) and falls back
 to a WASAPI-only build if it can't. ASIO is a trademark of Steinberg Media Technologies GmbH.
+On macOS, `./bundle.sh` builds and fills `dist/` with `Ritmo-6.app`, `Ritmo-6.vst3`, `Ritmo-6.clap` and
+`Ritmo-6-macOS.zip` (universal Apple Silicon + Intel once `rustup target add x86_64-apple-darwin` is done);
+`./bundle.sh --install` also copies them into place. They are signed ad hoc: they run on the Mac that built them,
+but other Macs need a Developer ID signature and notarization (`SIGN_ID="Developer ID Application: …" ./bundle.sh`,
+then `xcrun notarytool`).
 `cargo test --release` runs the tests. Changes and how they were checked are listed in [AUDIT.md](AUDIT.md).
 
 ## Credits

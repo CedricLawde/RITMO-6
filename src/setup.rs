@@ -364,7 +364,13 @@ fn about_page(ui: &mut egui::Ui, s: f32, update: &crate::update::UpdateState, st
                 }
                 note(ui, &folder.to_string_lossy());
             });
-            if standalone {
+            if cfg!(target_os = "macos") {
+                if standalone {
+                    note(ui, "To install: close Ritmo-6, unzip Ritmo-6-macOS.zip, then replace Ritmo-6.app in Applications.");
+                } else {
+                    note(ui, "To install: close your host, unzip Ritmo-6-macOS.zip, then replace Ritmo-6.vst3 and Ritmo-6.clap in ~/Library/Audio/Plug-Ins.");
+                }
+            } else if standalone {
                 note(ui, "To install: close Ritmo-6, then replace Ritmo-6.exe with the new one.");
             } else {
                 note(ui, "To install: close your host, replace Ritmo-6.vst3 (and Ritmo-6.clap) with the new files.");
@@ -477,6 +483,8 @@ fn audio_page(ui: &mut egui::Ui, s: f32, v: &DeviceView, host: &mut dyn SetupHos
         }
         if v.driver == "ASIO" {
             note(ui, "ASIO: the lowest latency, one program at a time. Your card's own panel may set its buffer.");
+        } else if v.driver == "CoreAudio" {
+            note(ui, "macOS audio (CoreAudio), shared with other programs.");
         } else {
             note(ui, "Windows audio (WASAPI), shared with other programs.");
         }
