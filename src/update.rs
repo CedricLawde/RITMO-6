@@ -56,6 +56,20 @@ struct ApiAsset {
     browser_download_url: String,
 }
 
+/// Whether a release file is for this system: the macOS files have "macos" in their name
+/// (e.g. Ritmo-6-macOS.zip), the Windows ones are .exe / .vst3 / .clap; the rest (manuals,
+/// pictures) is for everyone.
+fn for_this_system(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    let mac = n.contains("macos") || n.contains("mac-") || n.ends_with(".dmg");
+    let windows = !mac && (n.ends_with(".exe") || n.ends_with(".vst3") || n.ends_with(".clap") || n.contains("windows"));
+    if cfg!(target_os = "macos") {
+        !windows
+    } else {
+        !mac
+    }
+}
+
 /// "v2.10.1" -> (2, 10, 1); missing parts count as 0.
 pub fn version_of(tag: &str) -> (u32, u32, u32) {
     let mut it = tag.trim().trim_start_matches(['v', 'V']).split('.').map(|p| {
@@ -121,7 +135,12 @@ pub fn check(state: &UpdateState) {
                         tag: r.tag_name,
                         date: r.published_at.chars().take(10).collect(),
                         page: if r.html_url.is_empty() { RELEASES_PAGE.into() } else { r.html_url },
-                        files: r.assets.into_iter().map(|a| (a.name, a.browser_download_url)).collect(),
+                        files: r
+                            .assets
+                            .into_iter()
+                            .filter(|a| for_this_system(&a.name))
+                            .map(|a| (a.name, a.browser_download_url))
+                            .collect(),
                     })
                 } else {
                     Update::UpToDate(r.tag_name)
@@ -207,6 +226,14 @@ pub fn open(target: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_files_for_this_system() {
+        assert!(for_this_system("manual.html"));
+        assert_eq!(for_this_system("Ritmo-6.exe"), !cfg!(target_os = "macos"));
+        assert_eq!(for_this_system("Ritmo-6.vst3"), !cfg!(target_os = "macos"));
+        assert_eq!(for_this_system("Ritmo-6-macOS.zip"), cfg!(target_os = "macos"));
+    }
 
     #[test]
     fn versions_compare_by_number() {

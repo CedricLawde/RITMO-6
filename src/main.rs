@@ -48,7 +48,8 @@ enum Midi {
     Off(u8, u8),
 }
 
-/// What the SETUP window chose, kept for the next start (in %APPDATA%\Ritmo-6\settings.json).
+/// What the SETUP window chose, kept for the next start (%APPDATA%\Ritmo-6\settings.json on Windows,
+/// ~/Library/Application Support/Ritmo-6/settings.json on macOS).
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(default)]
 struct Settings {
@@ -68,6 +69,9 @@ struct Settings {
 
 impl Settings {
     fn path() -> Option<PathBuf> {
+        #[cfg(target_os = "macos")]
+        let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support"))?;
+        #[cfg(not(target_os = "macos"))]
         let base = std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
