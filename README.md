@@ -3,12 +3,17 @@
 **Free 6-voice analog-style drum machine — VST3 · CLAP · standalone (Windows 64-bit)**
 *Boîte à rythmes analogique 6 voix, gratuite — VST3 · CLAP · autonome (Windows 64 bits)*
 
-**Version 3.0.0** · [Download / Télécharger](../../releases/latest)
+**Version 3.1.0** · [Download / Télécharger](../../releases/latest)
 
 ![Ritmo-6 user manual](manual/user-manual-ritmo6.png)
 ![Ritmo-6 user manual, page 2](manual/user-manual-ritmo6-2.png)
 
 *Mode d'emploi en français : [page 1](manual/mode-emploi-ritmo6.png) · [page 2](manual/mode-emploi-ritmo6-2.png)*
+
+## What's new in 3.1 / Nouveautés de la 3.1
+**RESET** in every sound module (between PAN RND and TRIG): the voice's sound goes back to its engine's base sound —
+MINI kit, factory kit last loaded (ORIG), the MP7 instrument's own sound, or SAMPLE's base settings (the sample
+stays). *Bouton **RESET** dans chaque module : le son de base du moteur de la voix (le sample reste).*
 
 ## What's new in 3.0 / Nouveautés de la 3.0
 - A fourth sound engine, **SAMPLE**: a sample player per voice. Load a WAV file in a voice's module (LOAD WAV, or drop

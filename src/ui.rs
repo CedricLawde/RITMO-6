@@ -1869,6 +1869,19 @@ fn draw_module(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &Shared
         state.trig_req.fetch_or(1 << ch, Relaxed);
     }
     text(ui, g, 692.0, 374.0, "TRIG", 6.5, INK);
+    // RESET: the base sound of the engine this voice plays (the sample stays)
+    if round_button(ui, g, Id::new(("mod_reset", ch)), 659.0, 356.0, 8.0, Some(Color32::from_rgb(70, 110, 190)))
+        .on_hover_text(
+            "RESET: this voice's sound back to its engine's base sound — MINI: the MINI kit · ORIG: the factory kit \
+             last loaded · MP7: the instrument's own sound · SAMPLE: the base settings (the sample stays). PAN RND to 0 %.",
+        )
+        .clicked()
+    {
+        let what = crate::params::reset_voice_sound(access, state, ch);
+        state.trig_req.fetch_or(1 << ch, Relaxed);
+        say(st, Some(format!("Voice {}: {what}", VOICE_LETTERS[ch])), now);
+    }
+    text(ui, g, 659.0, 374.0, "RESET", 6.5, INK);
 
     let close = g.r(612.0, 420.0, 706.0, 444.0);
     let r = ui.interact(close, Id::new("mod_close"), g.sense(Sense::click()));

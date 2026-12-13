@@ -1,3 +1,14 @@
+# Ritmo-6 v3.1.0 (2026-12-13) — RESET in every module
+
+| Change | Behaviour | Verified by |
+|---|---|---|
+| RESET | Asked by the person (the SAMPLE module kept a worked sample's settings and there was no way back to its base settings but removing the sample). Round blue button between PAN RND and TRIG in every module: `params::reset_voice_sound` gives the voice the base sound of the engine it plays — MINI kit, factory kit last loaded (kit 1 otherwise), the MP7 instrument's preset, SAMPLE's base settings (sample kept) — and PAN RND 0 %; the voice plays once. | test `reset_gives_each_engine_its_base_sound` |
+
+Versions: 3.1.0 in both Cargo.toml, README, manuals, dist/LISEZ-MOI. (From now on every delivered build gets its own
+number: 3.0.0 had taken several later fixes without one.)
+
+---
+
 # Ritmo-6 v3.0.0 (2026-12-13) — SAMPLE engine, an engine per voice
 
 | Change | Behaviour | Verified by |

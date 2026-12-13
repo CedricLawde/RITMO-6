@@ -963,6 +963,31 @@ pub fn apply_sample_defaults(access: &dyn ParamAccess, c: usize) {
     access.set_gesture(ParamId::Voice(c, VoiceParam::PanRandom), 0.0);
 }
 
+/// RESET in a voice's module: the voice's sound back to the base sound of the engine it plays —
+/// MINI: the MINI kit's; ORIGINAL: the factory kit last loaded (kit 1 otherwise); MP7: its
+/// instrument's own sound; SAMPLE: the base settings (the sample stays). PAN RANDOM goes back to
+/// 0 %. Returns what the voice got, for the panel's message.
+pub fn reset_voice_sound(access: &dyn ParamAccess, state: &crate::state::SharedState, c: usize) -> String {
+    use crate::dsp::SoundEngine;
+    let engine = voice_engine(access, c);
+    if engine == SoundEngine::Sample {
+        apply_sample_defaults(access, c);
+        return "SAMPLE base settings".into();
+    }
+    for (i, v) in default_sound(access, state, engine, c).iter().enumerate() {
+        access.set_gesture(ParamId::Voice(c, VOICE_PARAMS[i]), *v);
+    }
+    access.set_gesture(ParamId::Voice(c, VoiceParam::PanRandom), 0.0);
+    match engine {
+        SoundEngine::Mini => "MINI kit sound".into(),
+        SoundEngine::Original => {
+            let k = state.kit.load(std::sync::atomic::Ordering::Relaxed) as usize;
+            format!("factory kit {} sound", if (1..=NUM_KITS).contains(&k) { k } else { 1 })
+        }
+        _ => format!("MP7 {}", crate::mp7::INSTRUMENT_NAMES[crate::mp7::instrument_index(access.get(ParamId::Mp7Inst(c)))]),
+    }
+}
+
 /// Choose the SOUND engine from the panel. The knobs mean different things on each engine, so
 /// each engine keeps its own sounds, voice by voice: the voices that follow SOUND keep their
 /// sounds for the engine left and get back the sounds the new engine had last time. An engine
@@ -1256,6 +1281,39 @@ mod mp7_param_tests {
         // another sample on a worked voice keeps its settings too
         crate::bank::put_sample(&m, &state, 0, test_sample());
         assert_eq!(m.get(tune), 6.5);
+    }
+
+    #[test]
+    fn reset_gives_each_engine_its_base_sound() {
+        let m = Mem::new();
+        let state = crate::state::SharedState::default();
+        let tune = |c| ParamId::Voice(c, VoiceParam::ToneTune);
+        // MINI: the MINI kit
+        m.set(tune(0), 9.0);
+        m.set(ParamId::Voice(0, VoiceParam::PanRandom), 0.5);
+        reset_voice_sound(&m, &state, 0);
+        assert_eq!(m.get(tune(0)), MINI_KIT.voices[0][0]);
+        assert_eq!(m.get(ParamId::Voice(0, VoiceParam::PanRandom)), 0.0);
+        // ORIGINAL: the factory kit last loaded
+        state.kit.store(4, std::sync::atomic::Ordering::Relaxed);
+        set_voice_engine(&m, &state, 1, Some(SoundEngine::Original));
+        m.set(tune(1), 9.0);
+        reset_voice_sound(&m, &state, 1);
+        assert_eq!(m.get(tune(1)), KITS[3].voices[1][0]);
+        // MP7: the instrument's own sound
+        set_voice_engine(&m, &state, 2, Some(SoundEngine::Mp7));
+        m.set(ParamId::Mp7Inst(2), crate::mp7::QUIJADA as f32);
+        m.set(tune(2), 1.0);
+        assert!(reset_voice_sound(&m, &state, 2).contains("Quijada"));
+        assert_eq!(m.get(tune(2)), crate::mp7::preset(crate::mp7::QUIJADA)[0]);
+        // SAMPLE: the base settings, and the sample stays
+        crate::bank::put_sample(&m, &state, 3, test_sample());
+        m.set(tune(3), 7.0);
+        m.set(ParamId::Voice(3, VoiceParam::ToneVolume), 3.0);
+        reset_voice_sound(&m, &state, 3);
+        assert_eq!(m.get(tune(3)), 5.0);
+        assert_eq!(m.get(ParamId::Voice(3, VoiceParam::ToneVolume)), 10.0);
+        assert!(state.sample(3).is_some());
     }
 
     #[test]
