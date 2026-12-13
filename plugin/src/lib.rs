@@ -10,6 +10,8 @@ use ritmo6_core::params::{self as rp, ParamAccess, ParamId, VoiceParam, NUM_CH, 
 use ritmo6_core::state::{PatternData, SharedState};
 use ritmo6_core::setup::SetupHost;
 use ritmo6_core::ui;
+
+mod drop;
 use std::sync::Arc;
 
 /// Saves the 16 programs (and MIDI settings) with the host project.
@@ -30,7 +32,7 @@ impl<'a> PersistentField<'a, PatternData> for PatternStore {
 fn fparam(id: ParamId) -> FloatParam {
     let s = rp::spec(id);
     let name = match id {
-        ParamId::Level(c) | ParamId::Pan(c) | ParamId::Voice(c, _) | ParamId::Send(c, _) | ParamId::Mp7Inst(c) => {
+        ParamId::Level(c) | ParamId::Pan(c) | ParamId::Voice(c, _) | ParamId::Send(c, _) | ParamId::Mp7Inst(c) | ParamId::VoiceEngine(c) => {
             format!("{} {}", VOICE_LETTERS[c], s.name)
         }
         _ => s.name.to_string(),
@@ -184,6 +186,34 @@ impl Mp7Params {
     fn new() -> Self {
         let i = |c| fparam(ParamId::Mp7Inst(c)).with_step_size(1.0);
         Mp7Params { a: i(0), b: i(1), c: i(2), d: i(3), e: i(4), f: i(5) }
+    }
+
+    fn voice(&self, c: usize) -> &FloatParam {
+        [&self.a, &self.b, &self.c, &self.d, &self.e, &self.f][c.min(NUM_CH - 1)]
+    }
+}
+
+/// The engine of each voice (3.0, after everything else): 0 = as SOUND, 1-4 = MINI .. SAMPLE.
+#[derive(Params)]
+pub struct VoiceEngineParams {
+    #[id = "veng_a"]
+    pub a: FloatParam,
+    #[id = "veng_b"]
+    pub b: FloatParam,
+    #[id = "veng_c"]
+    pub c: FloatParam,
+    #[id = "veng_d"]
+    pub d: FloatParam,
+    #[id = "veng_e"]
+    pub e: FloatParam,
+    #[id = "veng_f"]
+    pub f: FloatParam,
+}
+
+impl VoiceEngineParams {
+    fn new() -> Self {
+        let i = |c| fparam(ParamId::VoiceEngine(c)).with_step_size(1.0);
+        VoiceEngineParams { a: i(0), b: i(1), c: i(2), d: i(3), e: i(4), f: i(5) }
     }
 
     fn voice(&self, c: usize) -> &FloatParam {
@@ -368,6 +398,11 @@ pub struct RitmoParams {
     pub mp7: BoolParam,
     #[nested(group = "MP7")]
     pub mp7_inst: Mp7Params,
+    /// SAMPLE sound engine (3.0): on = every voice that follows SOUND plays its sample
+    #[id = "smpl"]
+    pub sampler: BoolParam,
+    #[nested(group = "Engines")]
+    pub voice_engine: VoiceEngineParams,
 }
 
 enum PRef<'a> {
@@ -395,6 +430,8 @@ impl RitmoParams {
             fx: FxParams::new(),
             mp7: bparam(ParamId::Mp7),
             mp7_inst: Mp7Params::new(),
+            sampler: bparam(ParamId::Sampler),
+            voice_engine: VoiceEngineParams::new(),
         }
     }
 
@@ -419,6 +456,8 @@ impl RitmoParams {
             ParamId::Fx(p) => self.fx.pref(p),
             ParamId::Mp7 => B(&self.mp7),
             ParamId::Mp7Inst(c) => F(self.mp7_inst.voice(c)),
+            ParamId::Sampler => B(&self.sampler),
+            ParamId::VoiceEngine(c) => F(self.voice_engine.voice(c)),
             ParamId::Voice(c, p) => {
                 let ch = &self.ch[c];
                 match p {
@@ -574,12 +613,20 @@ impl Plugin for Ritmo6 {
         let params = self.params.clone();
         let state = self.state.clone();
         let editor_state = self.params.editor_state.clone();
+        let drops = drop::DropZone::default();
         create_egui_editor(
             self.params.editor_state.clone(),
             ui::UiState::default(),
             |_, _| {},
             move |ctx, setter, st| {
                 let access = Access { p: &params, s: setter };
+                // sample files dropped on the plugin window (from the host's browser or the
+                // Explorer): handed to the panel with where they landed
+                drops.watch(editor_state.parent_window());
+                let ppp = ctx.pixels_per_point().max(0.1);
+                for (path, x, y) in drops.take() {
+                    st.dropped.push((path, Some(egui::pos2(x / ppp, y / ppp))));
+                }
                 // No free resize corner: hosts (Cubase above all) handle a continuous drag badly.
                 // The SETUP window offers fixed sizes instead, asked of the host in one step; the
                 // panel scales to fit and the host keeps the size with the project.

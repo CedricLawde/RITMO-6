@@ -39,7 +39,8 @@
   .num { flex: 0 0 26px; height: 26px; border-radius: 50%; background: #ef7d2a; color: #fff; text-align: center;
     font-family: "Bahnschrift"; font-weight: 700; line-height: 26px; font-size: 14px; margin-top: -2px; }
 
-  .module { position: absolute; left: 1210px; top: 756px; width: 675px; height: 320px; display: flex; gap: 16px; }
+  .side { position: absolute; left: 1210px; top: 778px; width: 675px; height: 286px; display: flex; gap: 14px; }
+  .side .box { height: 100%; }
   .crop { flex: 0 0 112px; height: 316px; overflow: hidden; border-radius: 8px; position: relative;
     box-shadow: 0 8px 14px rgba(60,40,20,.35); }
   .knobs { font-size: 14.5px; line-height: 18.5px; }
@@ -50,11 +51,13 @@
 
   .bottom { position: absolute; left: 40px; top: 818px; width: 1140px; height: 246px; display: flex; gap: 16px; }
   .box { background: rgba(255,250,240,.75); border: 2px solid #d7c6a6; border-radius: 14px; padding: 10px 14px; }
-  .fx { flex: 0 0 600px; display: flex; gap: 14px; }
-  .fxcrop { flex: 0 0 250px; height: 146px; overflow: hidden; position: relative; border-radius: 8px;
+  .fx { flex: 1; display: flex; gap: 16px; }
+  .fxcrop { flex: 0 0 384px; height: 222px; overflow: hidden; position: relative; border-radius: 8px;
     box-shadow: 0 6px 10px rgba(60,40,20,.3); margin-top: 4px; }
-  .fxcrop img { position: absolute; width: 341px; height: 199px; left: -16px; top: -18px; }
-  .fxtext { font-size: 14px; line-height: 18px; }
+  .fxcrop img { position: absolute; width: 523px; height: 305px; left: -25px; top: -29px; }
+  .fxtext { font-size: 13.5px; line-height: 17px; }
+  .fxtext p { margin-bottom: 4px; }
+  .fxtext .tag { display: inline-block; background: #2b2c30; color: #f3ead6; border-radius: 4px; padding: 0 6px; font-family: "Bahnschrift"; font-size: 12.5px; letter-spacing: 1px; margin-right: 5px; }
   .keys { flex: 0 0 250px; }
   .kb { display: flex; flex-direction: column; border-radius: 6px; overflow: hidden; border: 2px solid #2b2c30; margin: 4px 0 6px; }
   .kb div { color: #fff; font-family: "Bahnschrift"; font-size: 13.5px; padding: 3px 8px; }
@@ -69,7 +72,7 @@
   <div class="title">RITMO<span>·</span>6</div>
   <div class="brand">GERANIUM</div>
   <div class="sub">6-voice analog-style drum machine — user manual</div>
-  <div class="formats"><div class="ver">v2.4.1</div><div>VST3</div><div>CLAP</div><div>STANDALONE</div></div>
+  <div class="formats"><div class="ver">v3.0.0</div><div>VST3</div><div>CLAP</div><div>STANDALONE</div></div>
 
   <div class="panel">
     <img src="panel.png">
@@ -102,10 +105,10 @@
     <div class="item"><div class="num">6</div><div><b>RESET · COPY · PASTE · RANDOM</b> — clear, copy, paste or randomize the current pattern.</div></div>
     <div class="item"><div class="num">7</div><div><b>TEMPO</b> 1–10 in <b>INTER</b>; in <b>MIDI</b> it follows your DAW and becomes a divider (1/8, 1/8T, 1/16, 1/32).</div></div>
     <div class="item"><div class="num">8</div><div><b>STOP / START</b> (space bar in the standalone) and <b>KEYB CTRL</b>: pick programs and play from a MIDI keyboard.</div></div>
-    <div class="item"><div class="num">9</div><div><b>SOUND</b> — <b>MINI</b> punchy · <b>ORIG</b> original model · <b>MP7</b> 15 Mini Pops 7 style instruments (quijada…), one per voice (module ◀ ▶).</div></div>
+    <div class="item"><div class="num">9</div><div><b>SOUND</b> — 4 engines: <b>MINI</b> punchy · <b>ORIG</b> original model · <b>MP7</b> 15 Mini Pops 7 instruments · <b>SMPL</b> a sample per voice. Each voice can also have its own engine (page 2).</div></div>
     <div class="item"><div class="num">10</div><div><b>KIT</b> — MINI + 16 factory kits + MP7 (◀ ▶). <b>LOAD / SAVE</b>: the whole bank (patterns, sounds, effects).</div></div>
     <div class="item"><div class="num">11</div><div><b>MIDI CHANNEL</b> — All or channel 1 to 16.</div></div>
-    <div class="item"><div class="num">12</div><div><b>Modules A01 to F06</b> — click to open the sound editor. <b>TUNE</b> with its note (click = exact tuning), then the 4 small knobs <b>PH · DS · DL · SP</b> send the voice to the effects.</div></div>
+    <div class="item"><div class="num">12</div><div><b>Modules A01 to F06</b> — click to open the sound editor (page 2). <b>TUNE</b> with its note (click = exact tuning), then the 4 small knobs <b>PH · DS · DL · SP</b> send the voice to the effects.</div></div>
     <div class="item"><div class="num">13</div><div><b>TEMPO DRIFT</b> — 50 %: steady; towards 0 % steps randomly drag behind, towards 100 % they rush ahead. <b>SOUND DRIFT</b> — every hit sounds a little different. <b>SWING</b> — 50 % (straight) to 75 %: every second 16th falls late.</div></div>
     <div class="item"><div class="num">14</div><div><b>NUDGE</b> — moves a voice up to ½ step early or late (claps just before the snare: the disco groove). <b>DRIFT</b> — how much of SOUND DRIFT this voice gets.</div></div>
     <div class="item"><div class="num">15</div><div><b>FX</b> — the front plate turns over on its hinge and shows the effects panel on its back.</div></div>
@@ -113,30 +116,22 @@
     <div class="item"><div class="num">16</div><div><b>CHAIN</b> (v2.2) — the RITMO·6 plate turns over to show the pattern chain: 16 slots (click or wheel = a program, right-click = empty), played up to the first empty slot, then looped. <b>ON / OFF</b> · <b>RANDOM</b> random order · <b>TAKE YOUR PICK</b> 2 to 16 patterns at random, no gap.</div></div>
   </div>
 
-  <div class="module">
-    <div class="crop"><img src="module.png" style="width:693px;height:404px;left:-549px;top:-30px;position:absolute;"></div>
-    <div class="knobs">
-      <h2>THE SOUND MODULE</h2>
-      <p><span class="tag">TONE OSC</span><b>TUNE</b> pitch (its note shows on the right; click it to tune exactly) · <b>DECAY</b> length · <b>VOLUME</b> · <b>P.DECAY / P.DEPTH</b> pitch drop (the "pew" of toms and kicks) · <b>PM RATE / PM LEV</b> shape and metallic edge.</p>
-      <p><span class="tag">NOISE</span>noise <b>VOLUME · DECAY</b> · filter <b>FREQ · RESO · F.DECAY</b> · <b>LP / HP</b> switch.</p>
-      <p><span class="tag">PAN RND</span>random panning on every hit.</p>
-      <p><span class="tag">RAND</span>random sound · <span class="tag">LOAD / SAVE</span>one sound · <span class="tag">TRIG</span> · <span class="tag">CLOSE</span></p>
-      <p class="small">Knobs: drag up/down · <b>Shift</b> = fine · mouse wheel · <b>double-click</b> = default. Hover to read the value.</p>
-    </div>
-  </div>
-
   <div class="bottom">
     <div class="box fx">
       <div class="fxcrop"><img src="fx.png"></div>
       <div class="fxtext">
         <h2>THE FX PANEL</h2>
-        4-stage <b>PHASER</b> (RATE, DEPTH, COLOR) · op-amp <b>DISTORTION</b> (DRIVE, FILTER, FAT) ·
-        <b>DELAY</b> in <b>TAPE</b>, <b>BBD</b> or <b>MOD</b> mode, <b>SYNC</b> (note values) or <b>FREE</b> (ms) ·
-        3-spring <b>SPRING REVERB</b>, with <b>KICK</b> to knock the tank.<br>
-        Each effect has its own <b>BYPASS</b> and level. Turn up each voice's <b>PH DS DL SP</b> sends (12);
-        click <b>FX</b> to go back to the front.
+        <p><span class="tag">PHASER</span>4 stages · <b>RATE</b> speed · <b>DEPTH</b> · <b>COLOR</b> (feedback) · <b>MIX</b> · <b>LEVEL</b></p>
+        <p><span class="tag">DISTORTION</span>op-amp · <b>DRIVE</b> · <b>FILTER</b> tone · <b>FAT</b> low-end body · <b>MIX</b> · <b>OUTPUT</b></p>
+        <p><span class="tag">DELAY</span><b>TAPE</b>, <b>BBD</b> or <b>MOD</b> · <b>TIME</b> in <b>SYNC</b> (1/32 to 1/1, dotted, triplet) or <b>FREE</b> (20 ms to 2 s) · <b>FEEDBACK</b> repeats · <b>TONE</b> · <b>AGE</b> wear · <b>MOD</b> wobble · <b>MIX</b> · <b>LEVEL</b></p>
+        <p><span class="tag">SPRING REVERB</span>3 springs · <b>DECAY</b> · <b>DAMPING</b> · <b>TENSION</b> · <b>DRIVE</b> · <b>LOW CUT / HIGH CUT</b> · <b>MIX</b> · <b>LEVEL</b> · <b>KICK</b> knocks the tank</p>
+        <p>Each effect has its own <b>BYPASS</b>. Turn up each voice's <b>PH · DS · DL · SP</b> sends (12, after volume and pan);
+        the effects return to the stereo mix, the 6 separate outputs stay dry. Click <b>FX</b> to go back to the front.</p>
       </div>
     </div>
+  </div>
+
+  <div class="side">
     <div class="box keys">
       <h2>MIDI KEYBOARD</h2>
       <div class="kb"><div class="k1">36–41 · voices A–F</div><div class="k2">42–57 · programs 1–16</div><div class="k3">58 and up · hold = play</div></div>

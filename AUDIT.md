@@ -1,3 +1,35 @@
+# Ritmo-6 v3.0.0 (2026-12-13) — SAMPLE engine, an engine per voice
+
+| Change | Behaviour | Verified by |
+|---|---|---|
+| SAMPLE engine (`src/sampler.rs`) | One sample per voice (WAV PCM 8/16/24/32-bit, float 32/64, any channels mixed to mono, cut at 10 s). Playback with cubic interpolation at file rate x 2^(TUNE-5 + SWEEP); START / END (0-100 % of the sample, END before START = backwards, 2 ms fade before END); ATTACK 0 / 0.5 ms-0.5 s; DECAY exponential (10 V = no fade); SWEEP 0-2 octaves falling over SWEEP TIME; TPT filter CUTOFF + 3 V envelope (F.ENV), RESO, LP / HP (open at 10 V LP); DRIVE tanh; 2 ms declick on retrigger. ACCENT, SOUND DRIFT (pitch, decay, cutoff, level), retrigger saturation, NUDGE, PAN RND, FX sends and mixer act around it as for the other engines. | tests `plays_as_recorded_then_stops`, `tune_start_end_and_reverse`, `decay_fades_and_filter_cuts`, `wav_files_and_storage_round_trip`, `a_sample_plays_with_the_panel_functions_and_stays_with_the_project` |
+| Engine per voice | New parameters after everything else: `smpl` (SOUND on SAMPLE) and `veng_a..f` (0 = as SOUND, 1-4 MINI .. SAMPLE). SOUND is a 4-position lever. In the module, ◀ ▶ beside the voice's name choose its engine; its strip name turns orange. Engine memory is now per voice and per engine (`engine_sounds` [engine][voice], file format unchanged: empty entries = never set). Kits put every voice back on SOUND. | tests `each_voice_can_have_its_own_engine`, `each_engine_keeps_its_own_sounds` |
+| Samples in files | `samples` in the pattern data (host project, banks): name, path, rate and the sound as 16-bit base64; module files carry their engine and sample. The audio thread takes a new sample at the voice's next hit (version counter + try_lock, never waits). Older files: no samples, every voice on SOUND. | tests (save / restore, module file to another voice, old file) |
+| Module panel on SAMPLE | Sample display (name; click / LOAD WAV = file window, right-click = remove), semitone display, waveform with draggable START / END, dropped WAV files go to the open module's voice. | screenshots shots/v3 |
+| Manual | Two pages: page 1 as before (item 9 updated), page 2 = the four engines (module pictures MINI/ORIG, MP7, SAMPLE; knob tables). | rendered PNGs |
+| Standalone | `--sample <A..F> <file.wav>` loads a sample at start (pictures). | screenshots |
+
+| Drag-and-drop in hosts | Reported by the person: a sample couldn't be dropped on the plugin in Ableton Live. Cause: baseview registers an OLE drop target on its window, but egui-baseview never accepts drag events, so every drag got "no drop". `plugin/src/drop.rs` replaces it (RevokeDragDrop, then its own `IDropTarget` built with the `windows` crate) on the plugin's own window (the "Baseview-…" child of the host window, which `vendor/nih_plug_egui` now remembers), accepts CF_HDROP file lists with COPY, and hands each file with its drop point to the panel. A file goes to the open module's voice, else to the voice row or module strip it lands on (several files fill the next voices); the voice gets the SAMPLE engine. Same rule for drops in the standalone app. | build; **not yet tried in Ableton Live (the builder can't run a host)** |
+
+| SAMPLE base settings | The person's choice: choosing SAMPLE for a voice gives TUNE 0, DECAY max, VOLUME 100 %, START 0 %, END 100 %, no ATTACK, DRIVE 0 %, SWEEP 0, SWEEP TIME 9.8 ms, F.ENV 9.8 ms (both at their lowest; F.ENV then does nothing), CUTOFF 14 kHz, RESO 0 %, LP and PAN RANDOM 0 % — unless the voice still holds a sample whose settings were kept (then they come back). Loading a first sample in a SAMPLE voice also starts from them; another sample on a worked voice keeps its settings. | test `sample_engine_starts_from_its_base_settings_unless_a_worked_sample_is_there` |
+
+**Not yet heard or tried by the person.** LOAD WAV always works.
+
+Versions: 3.0.0 in both Cargo.toml, README, manuals, dist/LISEZ-MOI.
+
+---
+
+# Ritmo-6 v2.4.2 (2026-12-13) — each engine keeps its own sounds
+
+| Change | Behaviour | Verified by |
+|---|---|---|
+| Engine switch | Reported by the person: after heavy knob edits, switching engine made every voice sound like nothing (the 13 knobs mean different things on MINI, ORIGINAL and MP7, and were carried over). Now `set_sound_engine` keeps the 6 x 13 knobs of the engine left (`SharedState::engine_sounds`) and loads those of the engine chosen; an engine never played starts from its own sounds (MINI kit; factory kit last loaded, else kit 1; each voice's MP7 instrument preset). Changing KIT first keeps the current engine's sounds. Automating the SOUND / MP7 switches from a host only changes the engine (no knob change), as before. | tests `each_engine_keeps_its_own_sounds`, `switching_to_mp7_gives_each_voice_its_instrument_sound` |
+| Files | `engine_sounds` added to the pattern data (host projects, banks), optional: older files open with every engine on its own default sounds. | same test (save / restore, old file) |
+
+Versions: 2.4.2 in both Cargo.toml, README, manuals, dist/LISEZ-MOI.
+
+---
+
 # Ritmo-6 v2.4.1 (2026-11-27) — MP7 retuned on a vintage rhythm machine
 
 The 2.4.0 MP7 sounds were too far from the real thing: every instrument was retuned on a vintage rhythm

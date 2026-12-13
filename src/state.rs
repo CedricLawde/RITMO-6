@@ -3,6 +3,8 @@
 use crate::params::{NUM_CH, NUM_PROGS, NUM_STEPS};
 use crate::presets;
 use serde::{Deserialize, Serialize};
+use crate::sampler::{SampleData, SampleRef};
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI8, AtomicU16, AtomicU32, AtomicU8, Ordering::Relaxed};
 
 /// What a click on a pad does (PAD MODE display under the grid).
@@ -68,7 +70,20 @@ pub struct SharedState {
     pub chain_random: AtomicBool,
     /// Slot playing now, -1 when the chain isn't playing (for the panel).
     pub chain_slot: AtomicI8,
+    /// Each sound engine's own 13 sound knobs per voice (0 MINI, 1 ORIGINAL, 2 MP7, 3 SAMPLE),
+    /// kept when the voice goes to another engine and given back when it comes back; None =
+    /// never set (the engine then starts from its own sound). Only the panel and files use it.
+    pub engine_sounds: Mutex<EngineSounds>,
+    /// SAMPLE engine: each voice's sample (None = none loaded). The panel replaces it and
+    /// bumps `sample_version`; the audio thread takes a new copy only when the version moved.
+    pub samples: [Mutex<Option<Arc<SampleData>>>; NUM_CH],
+    pub sample_version: [AtomicU32; NUM_CH],
 }
+
+/// The sound engines (MINI, ORIGINAL, MP7, SAMPLE).
+pub const NUM_ENGINES: usize = 4;
+/// Every engine's kept sound for every voice: [engine][voice] -> 13 knobs.
+pub type EngineSounds = [[Option<[f32; 13]>; NUM_CH]; NUM_ENGINES];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct PatternData {
@@ -100,6 +115,13 @@ pub struct PatternData {
     pub chain_on: bool,
     #[serde(default)]
     pub chain_random: bool,
+    /// Each engine's own sounds (2.4.2): engine (MINI, ORIGINAL, MP7, SAMPLE) -> 6 voices ->
+    /// 13 knobs; an empty entry = never set. Missing in older files.
+    #[serde(default)]
+    pub engine_sounds: Vec<Vec<Vec<f32>>>,
+    /// Each voice's sample (3.0), with its sound. Missing in older files.
+    #[serde(default)]
+    pub samples: Vec<Option<SampleRef>>,
 }
 
 impl Default for SharedState {
@@ -129,6 +151,9 @@ impl Default for SharedState {
             chain_on: AtomicBool::new(false),
             chain_random: AtomicBool::new(false),
             chain_slot: AtomicI8::new(-1),
+            engine_sounds: Mutex::new([[None; NUM_CH]; NUM_ENGINES]),
+            samples: std::array::from_fn(|_| Mutex::new(None)),
+            sample_version: std::array::from_fn(|_| AtomicU32::new(0)),
         };
         s.load_factory();
         s
@@ -316,6 +341,41 @@ impl SharedState {
             chain: self.chain.iter().map(|c| c.load(Relaxed)).collect(),
             chain_on: self.chain_on.load(Relaxed),
             chain_random: self.chain_random.load(Relaxed),
+            engine_sounds: self
+                .engine_sounds()
+                .iter()
+                .map(|e| e.iter().map(|v| v.map(|k| k.to_vec()).unwrap_or_default()).collect())
+                .collect(),
+            samples: (0..NUM_CH).map(|c| self.sample(c).map(|s| s.to_ref())).collect(),
+        }
+    }
+
+    /// Every engine's kept sounds.
+    pub fn engine_sounds(&self) -> EngineSounds {
+        self.engine_sounds.lock().map(|g| *g).unwrap_or([[None; NUM_CH]; NUM_ENGINES])
+    }
+
+    /// Keep (or forget, with None) the sound of engine `e` for voice `c`.
+    pub fn set_engine_sound(&self, e: usize, c: usize, sound: Option<[f32; 13]>) {
+        if let Ok(mut g) = self.engine_sounds.lock() {
+            if e < NUM_ENGINES && c < NUM_CH {
+                g[e][c] = sound;
+            }
+        }
+    }
+
+    /// Voice `c`'s sample.
+    pub fn sample(&self, c: usize) -> Option<Arc<SampleData>> {
+        self.samples.get(c).and_then(|m| m.lock().ok().and_then(|g| g.clone()))
+    }
+
+    /// Give voice `c` a sample (None = take it away); the audio thread picks it up at its next hit.
+    pub fn set_sample(&self, c: usize, s: Option<Arc<SampleData>>) {
+        if let Some(m) = self.samples.get(c) {
+            if let Ok(mut g) = m.lock() {
+                *g = s;
+            }
+            self.sample_version[c].fetch_add(1, Relaxed);
         }
     }
 
@@ -350,6 +410,21 @@ impl SharedState {
         }
         self.chain_on.store(d.chain_on, Relaxed);
         self.chain_random.store(d.chain_random, Relaxed);
+        for e in 0..NUM_ENGINES {
+            for c in 0..NUM_CH {
+                let kept = d
+                    .engine_sounds
+                    .get(e)
+                    .and_then(|v| v.get(c))
+                    .filter(|k| k.len() == 13)
+                    .map(|k| std::array::from_fn(|i| k[i].clamp(0.0, 10.0)));
+                self.set_engine_sound(e, c, kept);
+            }
+        }
+        for c in 0..NUM_CH {
+            let s = d.samples.get(c).and_then(|r| r.as_ref()).and_then(SampleData::from_ref).map(Arc::new);
+            self.set_sample(c, s);
+        }
     }
 
     /// Program in a chain slot (0-based), None when the slot is empty.

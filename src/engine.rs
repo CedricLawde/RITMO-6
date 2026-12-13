@@ -30,8 +30,9 @@ pub struct Values {
     pub master: f32,
     pub tempo: f32,
     pub sync: bool,
-    /// The sound engine: MINI, the decoded ORIGINAL or MP7.
-    pub engine: SoundEngine,
+    /// The engine each voice plays (MINI, the decoded ORIGINAL, MP7 or SAMPLE): its own choice
+    /// or the one SOUND chooses.
+    pub engines: [SoundEngine; NUM_CH],
     /// TEMPO DRIFT 0..1 and SOUND DRIFT 0..1.
     pub tempo_drift: f32,
     pub sound_drift: f32,
@@ -54,13 +55,7 @@ impl Values {
             master: get(ParamId::Master),
             tempo: get(ParamId::Tempo),
             sync: get(ParamId::Sync) >= 0.5,
-            engine: if get(ParamId::Mp7) >= 0.5 {
-                SoundEngine::Mp7
-            } else if get(ParamId::Sound) >= 0.5 {
-                SoundEngine::Original
-            } else {
-                SoundEngine::Mini
-            },
+            engines: std::array::from_fn(|c| crate::params::engine_of_voice(&get, c)),
             tempo_drift: get(ParamId::TempoDrift).clamp(0.0, 1.0),
             sound_drift: get(ParamId::SoundDrift).clamp(0.0, 1.0),
             swing: get(ParamId::Swing).clamp(0.0, 1.0),
@@ -149,6 +144,8 @@ pub struct Engine {
     beats_per_sample: f64,
     host_tempo: f64,
     frame_in_block: u64,
+    /// SAMPLE engine: the sample version each voice holds (u32::MAX = take it again)
+    sample_seen: [u32; NUM_CH],
 }
 
 impl Engine {
@@ -193,6 +190,7 @@ impl Engine {
             beats_per_sample: 0.0,
             host_tempo: 120.0,
             frame_in_block: 0,
+            sample_seen: [u32::MAX; NUM_CH],
         }
     }
 
@@ -207,6 +205,7 @@ impl Engine {
 
     pub fn reset(&mut self) {
         self.voices = std::array::from_fn(|i| Voice::new(0x9E37_79B9u32.wrapping_mul(i as u32 + 1)));
+        self.sample_seen = [u32::MAX; NUM_CH];
         self.counter = 0.0;
         self.host_next = i64::MIN;
         self.held_start_keys = 0;
@@ -255,6 +254,14 @@ impl Engine {
     }
 
     fn strike(&mut self, state: &SharedState, ch: usize, stacked: bool, accent: f32) {
+        // a new sample for this voice since its last hit: take it (never waits on the panel)
+        let v = state.sample_version[ch].load(Relaxed);
+        if v != self.sample_seen[ch] {
+            if let Ok(g) = state.samples[ch].try_lock() {
+                self.voices[ch].sampler.set_sample(g.clone());
+                self.sample_seen[ch] = v;
+            }
+        }
         self.voices[ch].strike(self.pan_random[ch], self.sound_drift * self.drift_share[ch], stacked, accent);
         state.hits[ch].fetch_add(1, Relaxed);
     }
@@ -650,7 +657,7 @@ impl Engine {
         let mut f = Frame::default();
         let mut bus = [[0.0f32; 2]; NUM_FX_BUSES];
         for ch in 0..NUM_CH {
-            let raw = self.voices[ch].render(&vals.voices[ch], self.sr, vals.engine);
+            let raw = self.voices[ch].render(&vals.voices[ch], self.sr, vals.engines[ch]);
             // Level Adj: linear, 10 V = unity.
             let gain = vals.level[ch] / 10.0;
             let v = raw * gain;
@@ -686,6 +693,7 @@ impl Engine {
         if !f.left.is_finite() || !f.right.is_finite() {
             f = Frame::default();
             self.voices = std::array::from_fn(|i| Voice::new(0x9E37_79B9u32.wrapping_mul(i as u32 + 1)));
+            self.sample_seen = [u32::MAX; NUM_CH];
         }
         f
     }

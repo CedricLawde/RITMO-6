@@ -48,8 +48,7 @@ enum Midi {
     Off(u8, u8),
 }
 
-/// What the SETUP window chose, kept for the next start (%APPDATA%\Ritmo-6\settings.json on Windows,
-/// ~/Library/Application Support/Ritmo-6/settings.json on macOS).
+/// What the SETUP window chose, kept for the next start (in %APPDATA%\Ritmo-6\settings.json).
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 #[serde(default)]
 struct Settings {
@@ -69,9 +68,6 @@ struct Settings {
 
 impl Settings {
     fn path() -> Option<PathBuf> {
-        #[cfg(target_os = "macos")]
-        let base = std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support"))?;
-        #[cfg(not(target_os = "macos"))]
         let base = std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
@@ -702,6 +698,18 @@ fn main() -> eframe::Result<()> {
     }) {
         state.kit.store(k as u8, Relaxed);
         ritmo6_core::params::apply_kit(&*store, k);
+    }
+    // --sample <A..F> <file.wav> loads a sample into that voice at start (for pictures); repeatable
+    let mut i = 0;
+    while let Some(k) = args.iter().skip(i).position(|a| a == "--sample").map(|p| p + i) {
+        if let (Some(v), Some(path)) = (args.get(k + 1), args.get(k + 2)) {
+            if let Some(ch) = ritmo6_core::params::VOICE_LETTERS.iter().position(|l| l.eq_ignore_ascii_case(v)) {
+                if let Ok(s) = ritmo6_core::sampler::load_file(std::path::Path::new(path)) {
+                    ritmo6_core::bank::put_sample(&*store, &state, ch, s);
+                }
+            }
+        }
+        i = k + 1;
     }
     if chain_demo {
         for (i, p) in [1u8, 3, 12, 1, 7, 14].iter().enumerate() {

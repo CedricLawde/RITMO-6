@@ -11,7 +11,7 @@ use nih_plug::params::persist::PersistentField;
 use nih_plug::prelude::{Editor, ParamSetter};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::Arc;
 
 #[cfg(not(feature = "opengl"))]
@@ -75,6 +75,11 @@ pub struct EguiState {
     /// Whether the editor's window is currently open.
     #[serde(skip)]
     open: AtomicBool,
+
+    /// Ritmo-6: the host's window the editor was opened in (a Win32 HWND as a number, 0 when
+    /// unknown or not on Windows), so the plugin can find its own window inside it.
+    #[serde(skip)]
+    parent_window: AtomicIsize,
 }
 
 impl<'a> PersistentField<'a, EguiState> for Arc<EguiState> {
@@ -98,7 +103,17 @@ impl EguiState {
             size: AtomicCell::new((width, height)),
             requested_size: Default::default(),
             open: AtomicBool::new(false),
+            parent_window: AtomicIsize::new(0),
         })
+    }
+
+    /// Ritmo-6: the host window the editor is open in (Win32 HWND), 0 when unknown.
+    pub fn parent_window(&self) -> isize {
+        self.parent_window.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_parent_window(&self, hwnd: isize) {
+        self.parent_window.store(hwnd, Ordering::Release);
     }
 
     /// Returns a `(width, height)` pair for the current size of the GUI in logical pixels.

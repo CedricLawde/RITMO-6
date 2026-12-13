@@ -129,9 +129,14 @@ pub struct BankFile {
 pub struct ModuleFile {
     pub format: String,
     pub values: BTreeMap<String, f32>,
+    /// The voice's sample (3.0), with its sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample: Option<crate::sampler::SampleRef>,
 }
 
 const MP7_MODULE_KEY: &str = "mp7_instrument";
+/// The engine the sound was made on (3.0): 0 MINI, 1 ORIGINAL, 2 MP7, 3 SAMPLE.
+const ENGINE_MODULE_KEY: &str = "engine";
 
 fn voice_key(p: VoiceParam) -> &'static str {
     match p {
@@ -170,6 +175,8 @@ pub fn param_key(id: ParamId) -> String {
         ParamId::Accent => "accent".into(),
         ParamId::Mp7 => "mp7".into(),
         ParamId::Mp7Inst(c) => format!("{}_mp7_instrument", l(c)),
+        ParamId::Sampler => "sampler".into(),
+        ParamId::VoiceEngine(c) => format!("{}_engine", l(c)),
         ParamId::Voice(c, p) => format!("{}_{}", l(c), voice_key(p)),
         ParamId::Send(c, k) => format!("{}_send_{}", l(c), crate::params::FX_BUS_NAMES[k].to_lowercase()),
         ParamId::Fx(p) => format!("fx_{}", format!("{p:?}").to_lowercase()),
@@ -188,35 +195,53 @@ pub fn bank_from_json(text: &str, access: &dyn ParamAccess, state: &SharedState)
     for id in ParamId::all() {
         if let Some(v) = f.params.get(&param_key(id)) {
             access.set_gesture(id, *v);
-        } else if id.is_fx() || matches!(id, ParamId::Accent | ParamId::Mp7 | ParamId::Mp7Inst(_)) {
-            // banks saved before the FX expansion (or before MP7): sends at zero, FX at their
-            // defaults and MP7 off, so the bank sounds exactly as it did
+        } else if id.is_fx()
+            || matches!(id, ParamId::Accent | ParamId::Mp7 | ParamId::Mp7Inst(_) | ParamId::Sampler | ParamId::VoiceEngine(_))
+        {
+            // banks saved before the FX expansion (or before MP7 / SAMPLE): sends at zero, FX at
+            // their defaults, MP7 and SAMPLE off, every voice on SOUND, so it sounds as it did
             access.set_gesture(id, crate::params::spec(id).default);
         }
     }
     Ok(())
 }
 
-pub fn module_to_json(access: &dyn ParamAccess, ch: usize) -> String {
+pub fn module_to_json(access: &dyn ParamAccess, state: &SharedState, ch: usize) -> String {
     let mut values: BTreeMap<String, f32> = VOICE_PARAMS
         .iter()
         .map(|p| (voice_key(*p).to_string(), access.get(ParamId::Voice(ch, *p))))
         .collect();
-    // the MP7 instrument goes with the sound (ignored by 2.3 and older)
+    // the MP7 instrument and the engine go with the sound (ignored by older versions)
     values.insert(MP7_MODULE_KEY.into(), access.get(ParamId::Mp7Inst(ch)));
-    let f = ModuleFile { format: "ritmo6-module-1".into(), values };
+    let engine = crate::params::voice_engine(access, ch);
+    values.insert(ENGINE_MODULE_KEY.into(), engine.index() as f32);
+    let sample = if engine == crate::dsp::SoundEngine::Sample { state.sample(ch).map(|s| s.to_ref()) } else { None };
+    let f = ModuleFile { format: "ritmo6-module-1".into(), values, sample };
     serde_json::to_string_pretty(&f).unwrap_or_default()
 }
 
-pub fn module_from_json(text: &str, access: &dyn ParamAccess, ch: usize) -> Result<(), String> {
+/// Load a module file into voice `ch`. A sound made on another engine than the voice plays
+/// switches the voice to that engine (its own engine choice), so it sounds as it was saved.
+pub fn module_from_json(text: &str, access: &dyn ParamAccess, state: &SharedState, ch: usize) -> Result<(), String> {
     let f: ModuleFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let ch = ch.min(NUM_CH - 1);
+    if let Some(e) = f.values.get(ENGINE_MODULE_KEY).map(|v| crate::dsp::SoundEngine::ALL[(v.round().max(0.0) as usize).min(3)]) {
+        if crate::params::voice_engine(access, ch) != e {
+            crate::params::set_voice_engine(access, state, ch, Some(e));
+        }
+    }
     for p in VOICE_PARAMS {
         if let Some(v) = f.values.get(voice_key(p)) {
-            access.set_gesture(ParamId::Voice(ch.min(NUM_CH - 1), p), *v);
+            access.set_gesture(ParamId::Voice(ch, p), *v);
         }
     }
     if let Some(v) = f.values.get(MP7_MODULE_KEY) {
-        access.set_gesture(ParamId::Mp7Inst(ch.min(NUM_CH - 1)), *v);
+        access.set_gesture(ParamId::Mp7Inst(ch), *v);
+    }
+    if let Some(r) = &f.sample {
+        if let Some(s) = crate::sampler::SampleData::from_ref(r) {
+            state.set_sample(ch, Some(std::sync::Arc::new(s)));
+        }
     }
     Ok(())
 }
@@ -241,6 +266,8 @@ pub enum DialogDone {
     Bank(String),
     /// A module file's text for voice `ch`.
     Module(usize, String),
+    /// A sample read for voice `ch`.
+    Sample(usize, Result<crate::sampler::SampleData, String>),
 }
 
 /// A file dialog running on its own thread.
@@ -289,8 +316,8 @@ pub fn load_bank_task() -> DialogTask {
     })
 }
 
-pub fn save_module_task(access: &dyn ParamAccess, ch: usize) -> DialogTask {
-    let text = module_to_json(access, ch);
+pub fn save_module_task(access: &dyn ParamAccess, state: &SharedState, ch: usize) -> DialogTask {
+    let text = module_to_json(access, state, ch);
     let name = format!("module_{}.json", VOICE_LETTERS[ch.min(NUM_CH - 1)]);
     spawn(move || {
         let path = dialog("Ritmo-6 module").set_file_name(&name).save_file()?;
@@ -319,11 +346,43 @@ pub fn finish_dialog(done: DialogDone, access: &dyn ParamAccess, state: &SharedS
             Ok(_) => "Bank loaded".into(),
             Err(e) => format!("Not a bank file: {e}"),
         },
-        DialogDone::Module(ch, text) => match module_from_json(&text, access, ch) {
+        DialogDone::Module(ch, text) => match module_from_json(&text, access, state, ch) {
             Ok(_) => "Module loaded".into(),
             Err(e) => format!("Not a module file: {e}"),
         },
+        DialogDone::Sample(ch, result) => match result {
+            Ok(s) => put_sample(access, state, ch, s),
+            Err(e) => format!("Sample not loaded: {e}"),
+        },
     }
+}
+
+/// Give voice `ch` a freshly loaded sample, and the SAMPLE engine if it plays another one.
+pub fn put_sample(access: &dyn ParamAccess, state: &SharedState, ch: usize, s: crate::sampler::SampleData) -> String {
+    let ch = ch.min(NUM_CH - 1);
+    let mut msg = format!("Voice {}: {} ({:.2} s)", VOICE_LETTERS[ch], s.name, s.seconds());
+    if s.truncated {
+        msg.push_str(&format!(", cut to {:.0} s", crate::sampler::MAX_SECONDS));
+    }
+    // a voice without a sample (or not on SAMPLE yet) starts from SAMPLE's base settings; a voice
+    // that already holds a worked sample keeps its settings for the new one
+    let had_sample = state.sample(ch).is_some();
+    if crate::params::voice_engine(access, ch) != crate::dsp::SoundEngine::Sample {
+        crate::params::set_voice_engine(access, state, ch, Some(crate::dsp::SoundEngine::Sample));
+    } else if !had_sample {
+        crate::params::apply_sample_defaults(access, ch);
+    }
+    state.set_sample(ch, Some(std::sync::Arc::new(s)));
+    state.trig_req.fetch_or(1 << ch, std::sync::atomic::Ordering::Relaxed);
+    msg
+}
+
+/// LOAD SAMPLE: pick a WAV file and read it on the dialog thread.
+pub fn load_sample_task(ch: usize) -> DialogTask {
+    spawn(move || {
+        let path = rfd::FileDialog::new().add_filter("WAV sound", &["wav", "WAV"]).pick_file()?;
+        Some(DialogDone::Sample(ch, crate::sampler::load_file(&path)))
+    })
 }
 
 pub fn save_bank_dialog(access: &dyn ParamAccess, state: &SharedState) -> Option<String> {
@@ -343,23 +402,6 @@ pub fn load_bank_dialog(access: &dyn ParamAccess, state: &SharedState) -> Option
     })
 }
 
-pub fn save_module_dialog(access: &dyn ParamAccess, ch: usize) -> Option<String> {
-    let name = format!("module_{}.json", VOICE_LETTERS[ch]);
-    let path = dialog("Ritmo-6 module").set_file_name(&name).save_file()?;
-    match std::fs::write(&path, module_to_json(access, ch)) {
-        Ok(_) => Some("Module saved".into()),
-        Err(e) => Some(format!("Save failed: {e}")),
-    }
-}
-
-pub fn load_module_dialog(access: &dyn ParamAccess, ch: usize) -> Option<String> {
-    let path = dialog("Ritmo-6 module").pick_file()?;
-    let text = std::fs::read_to_string(&path).ok()?;
-    Some(match module_from_json(&text, access, ch) {
-        Ok(_) => "Module loaded".into(),
-        Err(e) => format!("Not a module file: {e}"),
-    })
-}
 
 #[cfg(test)]
 mod tests {

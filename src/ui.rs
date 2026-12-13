@@ -5,7 +5,7 @@ use crate::dsp::SoundEngine;
 use crate::mp7;
 use crate::params::{
     apply_kit, delay_division, delay_free_ms, fx_spec, internal_bpm, load_mp7_instrument, phaser_hz,
-    set_sound_engine, sound_engine, spec, sync_division, voice_spec, FxParam, ParamAccess, ParamId,
+    set_sound_engine, sound_engine, spec, voice_engine, sync_division, voice_spec, FxParam, ParamAccess, ParamId,
     VoiceParam, DELAY_DIVISIONS, DELAY_MODE_NAMES, FILTER_HP_THRESHOLD, FX_BUS_NAMES, FX_BUS_SHORT,
     MP7_KIT_CHOICE, NUM_CH, NUM_FX_BUSES, NUM_KIT_CHOICES, NUM_STEPS, SYNC_NAMES, VOICE_LETTERS,
 };
@@ -64,6 +64,11 @@ pub struct UiState {
     pub chain_p: f32,
     /// Holds the CHAIN flip at one point (for pictures).
     pub chain_freeze: Option<f32>,
+    /// SAMPLE module: the waveform marker being dragged (0 START, 1 END).
+    wave_drag: Option<u8>,
+    /// Sound files dropped on the window by the plugin's own drop target (hosts), with where
+    /// they landed (egui points); the standalone app's drops come through egui itself.
+    pub dropped: Vec<(std::path::PathBuf, Option<Pos2>)>,
 }
 
 impl Default for UiState {
@@ -74,6 +79,8 @@ impl Default for UiState {
             .unwrap_or(0x1234_5678);
         UiState {
             open_module: None,
+            wave_drag: None,
+            dropped: Vec::new(),
             paint: None,
             clipboard: None,
             seen_hits: [0; NUM_CH],
@@ -265,6 +272,7 @@ pub fn draw_in(ui: &mut egui::Ui, access: &dyn ParamAccess, state: &SharedState,
                 ctx.request_repaint();
             }
             let rg = g.shifted(RIGHT_SHIFT);
+            take_dropped_files(&ctx, g, access, state, st, now);
             if let Some(ch) = st.open_module {
                 draw_module(ui, rg, access, state, st, ch);
             } else {
@@ -283,6 +291,45 @@ pub fn draw_in(ui: &mut egui::Ui, access: &dyn ParamAccess, state: &SharedState,
         }
     }
     ctx.request_repaint_after(std::time::Duration::from_millis(30));
+}
+
+/// The voice a point of the window belongs to (design units of the panel `g`): a row of the
+/// grid and mixer, or a module strip on the right.
+fn voice_at(g: G, p: Pos2) -> Option<usize> {
+    let x = (p.x - g.o.x) / g.s;
+    let y = (p.y - g.o.y) / g.s;
+    (0..NUM_CH).find(|&ch| {
+        let row = (30.0..660.0).contains(&x) && (y - row_y(ch)).abs() <= 21.0;
+        let sx = 596.0 + RIGHT_SHIFT + ch as f32 * 21.5;
+        let strip = (sx..sx + 21.5).contains(&x) && (264.0..456.0).contains(&y);
+        row || strip
+    })
+}
+
+/// Sound files dropped on the window: each goes to the voice whose module is open, otherwise to
+/// the voice row or module strip it landed on (several files fill the next voices). The voice
+/// gets the SAMPLE engine.
+fn take_dropped_files(ctx: &egui::Context, g: G, access: &dyn ParamAccess, state: &SharedState, st: &mut UiState, now: f64) {
+    let mut files: Vec<(std::path::PathBuf, Option<Pos2>)> = std::mem::take(&mut st.dropped);
+    let hover = ctx.input(|i| i.pointer.hover_pos());
+    files.extend(ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).map(|p| (p, hover)).collect::<Vec<_>>()));
+    if files.is_empty() {
+        return;
+    }
+    let first = st.open_module.or_else(|| files[0].1.and_then(|p| voice_at(g, p)));
+    let Some(first) = first else {
+        say(st, Some("Drop the WAV file on a voice's row or strip, or open its module first".into()), now);
+        return;
+    };
+    let mut msgs = Vec::new();
+    for (k, (path, _)) in files.iter().enumerate().take(NUM_CH) {
+        let ch = (first + k) % NUM_CH;
+        msgs.push(match crate::sampler::load_file(path) {
+            Ok(s) => bank::put_sample(access, state, ch, s),
+            Err(e) => format!("Voice {}: sample not loaded: {e}", VOICE_LETTERS[ch]),
+        });
+    }
+    say(st, Some(msgs.join(" · ")), now);
 }
 
 /// Open a file dialog on its own thread, one at a time (a second click while one is open does nothing).
@@ -775,16 +822,16 @@ fn round_button(ui: &mut egui::Ui, g: G, id: Id, cx: f32, cy: f32, r: f32, lit: 
     resp
 }
 
-/// A three-position lever (0 left, 1 middle, 2 right).
-fn three_way_switch(ui: &mut egui::Ui, g: G, id: Id, cx: f32, cy: f32, pos: usize) -> Response {
-    let rect = g.r(cx - 19.0, cy - 6.0, cx + 19.0, cy + 6.0);
+/// A four-position lever (0 left .. 3 right), 10 units between positions.
+fn four_way_switch(ui: &mut egui::Ui, g: G, id: Id, cx: f32, cy: f32, pos: usize) -> Response {
+    let rect = g.r(cx - 21.0, cy - 6.0, cx + 21.0, cy + 6.0);
     let resp = ui.interact(rect, id, g.sense(Sense::click()));
-    fill(ui, g, cx - 19.0, cy - 6.0, cx + 19.0, cy + 6.0, 6.0, Color32::from_rgb(14, 15, 16));
+    fill(ui, g, cx - 21.0, cy - 6.0, cx + 21.0, cy + 6.0, 6.0, Color32::from_rgb(14, 15, 16));
     let p = ui.painter();
-    for k in 0..3 {
-        p.circle_filled(g.p(cx - 12.0 + 12.0 * k as f32, cy), g.l(1.2), Color32::from_rgb(70, 72, 76));
+    for k in 0..4 {
+        p.circle_filled(g.p(cx - 15.0 + 10.0 * k as f32, cy), g.l(1.2), Color32::from_rgb(70, 72, 76));
     }
-    let kx = cx - 12.0 + 12.0 * pos.min(2) as f32;
+    let kx = cx - 15.0 + 10.0 * pos.min(3) as f32;
     p.circle_filled(g.p(kx, cy), g.l(5.0), Color32::from_rgb(196, 200, 206));
     p.circle_filled(g.p(kx - 1.0, cy - 1.5), g.l(2.0), Color32::WHITE);
     resp
@@ -960,41 +1007,34 @@ fn draw_main(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &SharedSt
     }
     text(ui, g, 87.0, 451.0, "KEYB CTRL", 7.5, INK);
 
-    // SOUND selector: MINI (first-day engine), ORIGINAL (decoded model) or MP7 (Mini Pops 7 style)
+    // SOUND selector: MINI (first-day engine), ORIGINAL (decoded model), MP7 (Mini Pops 7 style)
+    // or SMPL (a sample per voice). Voices with their own engine (module ◀ ▶) don't follow it.
     let engine = sound_engine(access);
-    let pos = match engine {
-        SoundEngine::Mini => 0,
-        SoundEngine::Original => 1,
-        SoundEngine::Mp7 => 2,
-    };
-    text(ui, g, 140.0, 321.0, ["SOUND: MINI", "SOUND: ORIG", "SOUND: MP7"][pos], 7.5, ORANGE_HI);
-    let r = three_way_switch(ui, g, Id::new("sound"), 140.0, 334.0, pos).on_hover_text(
+    let pos = engine.index();
+    text(ui, g, 140.0, 321.0, &format!("SOUND: {}", engine.short()), 7.5, ORANGE_HI);
+    let r = four_way_switch(ui, g, Id::new("sound"), 140.0, 334.0, pos).on_hover_text(
         "Sound engine (click a position): MINI = the punchy first-day sound, ORIG = the model decoded \
          from the plugin, MP7 = the very analog Mini Pops 7 style instruments (bass drum, bongos, conga, \
-         claves, cowbell, guiro, quijada...). Each voice's module picks its MP7 instrument; turning MP7 \
-         on gives every voice the sound of its instrument.",
+         claves, cowbell, guiro, quijada...), SMPL = a sample player on every voice (load a WAV in each \
+         module). Each engine keeps its own sounds. A voice can also have its own engine: open its \
+         module and use the arrows beside its name.",
     );
     if r.clicked() {
         let next = match r.interact_pointer_pos() {
             Some(p) => {
                 let x = (p.x - g.p(140.0, 0.0).x) / g.l(1.0);
-                if x < -6.0 {
-                    0
-                } else if x > 6.0 {
-                    2
-                } else {
-                    1
-                }
+                (((x + 20.0) / 10.0).floor().max(0.0) as usize).min(3)
             }
-            None => (pos + 1) % 3,
+            None => (pos + 1) % 4,
         };
-        let next = if next == pos { (pos + 1) % 3 } else { next };
-        let e = [SoundEngine::Mini, SoundEngine::Original, SoundEngine::Mp7][next];
-        set_sound_engine(access, e);
+        let next = if next == pos { (pos + 1) % 4 } else { next };
+        let e = SoundEngine::ALL[next];
+        set_sound_engine(access, state, e);
         let msg = match e {
             SoundEngine::Mini => "MINI sound",
             SoundEngine::Original => "ORIGINAL sound",
             SoundEngine::Mp7 => "MP7 sound: every voice plays its MP7 instrument (open a module to choose it)",
+            SoundEngine::Sample => "SAMPLE sound: open a module and LOAD a WAV file (or drop one on it)",
         };
         say(st, Some(msg.into()), now);
     }
@@ -1318,6 +1358,8 @@ fn draw_right(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &SharedS
         None
     };
     if let Some(k) = new_kit {
+        // the engine playing now keeps its sounds, in case the kit belongs to another engine
+        crate::params::keep_engine_sounds(access, state);
         state.kit.store(k as u8, Relaxed);
         apply_kit(access, k);
         let msg = if k == 0 {
@@ -1374,14 +1416,27 @@ fn draw_right(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &SharedS
         vgrad(ui, slot, if hot { Color32::from_rgb(70, 74, 72) } else { Color32::from_rgb(44, 46, 46) }, Color32::from_rgb(18, 19, 19));
         ui.painter().rect_stroke(slot, g.l(1.0), Stroke::new(g.l(1.0), Color32::from_rgb(10, 10, 10)), egui::StrokeKind::Inside);
         let name = format!("{}0{}", VOICE_LETTERS[ch], ch + 1);
-        text(ui, g, x + 9.0, 273.0, &name, 6.5, INK);
+        // a voice with its own engine shows its name in orange
+        let own = crate::params::voice_engine_choice(access.get(ParamId::VoiceEngine(ch))).is_some();
+        text(ui, g, x + 9.0, 273.0, &name, 6.5, if own { ORANGE_HI } else { INK });
         // TUNE on every strip, with the note it plays (click the note to tune exactly to it)
         let tune_id = ParamId::Voice(ch, VoiceParam::ToneTune);
-        let strip_label = if sound_engine(access) == SoundEngine::Mp7 { "FREQ" } else { "TUNE" };
+        let eng = voice_engine(access, ch);
+        let strip_label = match eng {
+            SoundEngine::Mp7 => "FREQ",
+            SoundEngine::Sample => "SMPL",
+            _ => "TUNE",
+        };
         text(ui, g, x + 9.0, 283.0, strip_label, 4.5, Color32::from_rgb(230, 200, 140));
         knob(ui, g, access, tune_id, x + 9.0, 293.0, 6.5);
         let tune = access.get(tune_id);
-        let (note, cents) = crate::params::note_of_volts(tune);
+        let (mut note, mut cents) = crate::params::note_of_volts(tune);
+        if eng == SoundEngine::Sample {
+            // a sample is tuned in semitones from its own pitch
+            let s = (tune - 5.0) * 12.0;
+            note = format!("{:+}", s.round() as i32);
+            cents = ((s - s.round()) * 100.0).round() as i32;
+        }
         let lcd = g.r(x + 1.0, 302.0, x + 17.0, 313.0);
         let nr = ui.interact(lcd, Id::new(("slot_note", ch)), g.sense(Sense::click()));
         ui.painter().rect_filled(lcd, g.l(1.5), if nr.hovered() { Color32::from_rgb(50, 8, 8) } else { Color32::from_rgb(30, 4, 4) });
@@ -1662,19 +1717,46 @@ fn draw_module(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &Shared
         let y = 70.0 + k as f32 * 44.0;
         ui.painter().line_segment([g.p(598.0, y), g.p(720.0, y + 12.0)], Stroke::new(g.l(1.0), Color32::from_rgb(64, 76, 66)));
     }
-    let is_mp7 = sound_engine(access) == SoundEngine::Mp7;
+    let engine = voice_engine(access, ch);
+    let own = crate::params::voice_engine_choice(access.get(ParamId::VoiceEngine(ch)));
+    let is_mp7 = engine == SoundEngine::Mp7;
+    let is_smpl = engine == SoundEngine::Sample;
     let inst = mp7::instrument_index(access.get(ParamId::Mp7Inst(ch)));
-    let title = if is_mp7 {
-        format!("MODULE - {}0{} · MP7", VOICE_LETTERS[ch], ch + 1)
-    } else {
-        format!("MODULE - {}0{}", VOICE_LETTERS[ch], ch + 1)
-    };
+    // title: the voice and its engine; ◀ ▶ give the voice its own engine (or SOUND's again)
     ui.painter().rect_filled(g.r(600.0, 50.0, 718.0, 66.0), g.l(2.0), Color32::from_rgb(20, 22, 20));
-    text(ui, g, 659.0, 58.0, &title, 9.5, INK);
+    let (title, tcol) = match own {
+        Some(e) => (format!("{}0{} · {}", VOICE_LETTERS[ch], ch + 1, ["MINI", "ORIGINAL", "MP7", "SAMPLE"][e.index()]), ORANGE_HI),
+        None => (format!("{}0{} · SOUND: {}", VOICE_LETTERS[ch], ch + 1, engine.short()), INK),
+    };
+    text(ui, g, 659.0, 58.0, &title, 8.5, tcol);
+    let el = ui.interact(g.r(600.0, 50.0, 614.0, 66.0), Id::new(("veng_dn", ch)), g.sense(Sense::click()));
+    let er = ui.interact(g.r(704.0, 50.0, 718.0, 66.0), Id::new(("veng_up", ch)), g.sense(Sense::click()));
+    let tri = |x: f32, dir: f32| vec![g.p(x - 3.5 * dir, 58.0), g.p(x + 3.5 * dir, 54.0), g.p(x + 3.5 * dir, 62.0)];
+    let col = |r: &Response| if r.hovered() { ORANGE_HI } else { INK_DIM };
+    ui.painter().add(Shape::convex_polygon(tri(606.0, 1.0), col(&el), Stroke::NONE));
+    ui.painter().add(Shape::convex_polygon(tri(712.0, -1.0).into_iter().rev().collect(), col(&er), Stroke::NONE));
+    let help = "This voice's engine: as SOUND (follows the SOUND selector), or its own: MINI, ORIGINAL, MP7 or SAMPLE. Each engine keeps its own sound for the voice.";
+    let cur = own.map(|e| e.index() + 1).unwrap_or(0);
+    let pick = if el.on_hover_text(help).clicked() {
+        Some((cur + 4) % 5)
+    } else if er.on_hover_text(help).clicked() {
+        Some((cur + 1) % 5)
+    } else {
+        None
+    };
+    if let Some(n) = pick {
+        let e = if n == 0 { None } else { Some(SoundEngine::ALL[n - 1]) };
+        crate::params::set_voice_engine(access, state, ch, e);
+        state.trig_req.fetch_or(1 << ch, Relaxed);
+        let name = crate::params::VOICE_ENGINE_NAMES[n];
+        say(st, Some(format!("Voice {}: {}", VOICE_LETTERS[ch], if n == 0 { "follows SOUND".to_string() } else { format!("{name} engine") })), now);
+    }
 
     let vk = |p: VoiceParam| ParamId::Voice(ch, p);
     let gold = Color32::from_rgb(230, 200, 140);
-    if is_mp7 {
+    if is_smpl {
+        draw_sample_module(ui, g, access, state, st, ch, now);
+    } else if is_mp7 {
         draw_mp7_module(ui, g, access, state, st, ch, inst, now);
     } else {
     // TONE OSC: sine with pitch envelope and phase modulation
@@ -1722,13 +1804,21 @@ fn draw_module(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &Shared
         start_dialog(st, now, || bank::load_module_task(ch));
     }
     if ui.interact(sb, Id::new(("mod_save", ch)), g.sense(Sense::click())).on_hover_text("Save this module sound").clicked() {
-        start_dialog(st, now, || bank::save_module_task(access, ch));
+        start_dialog(st, now, || bank::save_module_task(access, state, ch));
     }
     if round_button(ui, g, Id::new(("mod_rand", ch)), 659.0, 204.0, 12.0, Some(Color32::from_rgb(196, 90, 70)))
-        .on_hover_text(if is_mp7 { "Random variation of this MP7 instrument" } else { "Random sound for this module" })
+        .on_hover_text(if is_mp7 {
+            "Random variation of this MP7 instrument"
+        } else if is_smpl {
+            "Random treatment of this sample (pitch, start, fade, filter)"
+        } else {
+            "Random sound for this module"
+        })
         .clicked()
     {
-        if is_mp7 {
+        if is_smpl {
+            randomize_sample_voice(access, st, ch);
+        } else if is_mp7 {
             randomize_mp7_voice(access, st, ch, inst);
         } else {
             randomize_voice(access, st, ch);
@@ -1738,8 +1828,8 @@ fn draw_module(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &Shared
     }
     text(ui, g, 659.0, 204.0, "RAND", 6.5, Color32::WHITE);
 
-    // NOISE OSC + FILTER (the MP7 module draws its own)
-    if !is_mp7 {
+    // NOISE OSC + FILTER (the MP7 and SAMPLE modules draw their own)
+    if !is_mp7 && !is_smpl {
     let noise: [(VoiceParam, f32, f32); 5] = [
         (VoiceParam::NoiseVolume, 614.0, 244.0),
         (VoiceParam::NoiseDecay, 659.0, 244.0),
@@ -1889,6 +1979,176 @@ fn draw_mp7_module(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &Sh
     text(ui, g, 692.0, 296.0, "NORM", 5.0, INK);
     text(ui, g, 716.0, 296.0, "DARK", 5.0, INK);
     text(ui, g, 659.0, 316.0, &format!("MP7  ·  {}", mp7::INSTRUMENT_NAMES[inst].to_uppercase()), 8.0, gold);
+}
+
+/// The sound module of a voice on the SAMPLE engine: its sample (LOAD, or a file dropped on the
+/// panel), the 13 sound knobs under their SAMPLE names, and the waveform with START and END,
+/// which can be dragged.
+fn draw_sample_module(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &SharedState, st: &mut UiState, ch: usize, now: f64) {
+    use crate::sampler::{describe, KNOB_LABELS};
+    let gold = Color32::from_rgb(230, 200, 140);
+    let vk = |p: VoiceParam| ParamId::Voice(ch, p);
+    let slots: [(VoiceParam, f32, f32); 12] = [
+        (VoiceParam::ToneTune, 614.0, 90.0),
+        (VoiceParam::ToneDecay, 659.0, 90.0),
+        (VoiceParam::ToneVolume, 704.0, 90.0),
+        (VoiceParam::PitchDecay, 614.0, 128.0),
+        (VoiceParam::PitchDecayVol, 659.0, 128.0),
+        (VoiceParam::PhaseModRate, 614.0, 166.0),
+        (VoiceParam::PhaseModLev, 659.0, 166.0),
+        (VoiceParam::NoiseVolume, 614.0, 244.0),
+        (VoiceParam::NoiseDecay, 659.0, 244.0),
+        (VoiceParam::FilterDecay, 704.0, 244.0),
+        (VoiceParam::FilterFreq, 614.0, 282.0),
+        (VoiceParam::FilterReso, 659.0, 282.0),
+    ];
+    for (p, x, y) in slots {
+        let slot = p.index();
+        let label = KNOB_LABELS[slot];
+        let hover = move |v: f32| format!("{label}: {}", describe(slot, v));
+        knob_with(ui, g, access, vk(p), x, y, 10.0, Some(&hover));
+        text(ui, g, x, y + 16.0, label, 6.0, INK);
+    }
+
+    // TUNE in semitones; click = the nearest whole semitone
+    let tune = access.get(vk(VoiceParam::ToneTune));
+    let semis = (tune - 5.0) * 12.0;
+    let lcd = g.r(684.0, 118.0, 724.0, 136.0);
+    let resp = ui.interact(lcd, Id::new(("tune_note", ch)), g.sense(Sense::click()));
+    ui.painter().rect_filled(lcd, g.l(2.0), if resp.hovered() { Color32::from_rgb(50, 8, 8) } else { Color32::from_rgb(30, 4, 4) });
+    text(ui, g, 704.0, 124.5, &format!("{:+}", semis.round() as i32), 9.0, RED_LED);
+    let cents = ((semis - semis.round()) * 100.0).round() as i32;
+    text(ui, g, 704.0, 132.0, &if cents == 0 { "semitones".to_string() } else { format!("{cents:+} ct") }, 5.0, Color32::from_rgb(200, 60, 50));
+    if resp.on_hover_text(format!("TUNE: {semis:+.2} semitones. Click for the nearest whole semitone.")).clicked() {
+        access.set_gesture(vk(VoiceParam::ToneTune), crate::params::snap_to_note(tune).clamp(0.0, 10.0));
+        state.trig_req.fetch_or(1 << ch, Relaxed);
+    }
+
+    // the sample: its name; click = LOAD a WAV, right-click = take it away
+    let sample = state.sample(ch);
+    let lcd = g.r(678.0, 141.0, 724.0, 157.0);
+    let lr = ui.interact(lcd, Id::new(("smpl_lcd", ch)), g.sense(Sense::click()));
+    ui.painter().rect_filled(lcd, g.l(2.0), if lr.hovered() { Color32::from_rgb(50, 8, 8) } else { Color32::from_rgb(30, 4, 4) });
+    let shown = match &sample {
+        Some(s) => {
+            let stem = s.name.rsplit_once('.').map(|(a, _)| a).unwrap_or(&s.name).to_uppercase();
+            if stem.chars().count() > 9 {
+                format!("{}…", stem.chars().take(8).collect::<String>())
+            } else {
+                stem
+            }
+        }
+        None => "NO SAMPLE".into(),
+    };
+    text(ui, g, 701.0, 149.0, &shown, 6.0, RED_LED);
+    let lb = g.r(680.0, 160.0, 722.0, 172.0);
+    let lbr = ui.interact(lb, Id::new(("smpl_load", ch)), g.sense(Sense::click()));
+    ui.painter().rect_filled(lb, g.l(2.5), if lbr.hovered() { Color32::from_rgb(40, 64, 160) } else { Color32::from_rgb(26, 44, 120) });
+    text(ui, g, 701.0, 166.0, "LOAD WAV", 5.5, INK);
+    text(ui, g, 701.0, 177.0, "SAMPLE", 4.8, gold);
+    let info = match &sample {
+        Some(s) => format!(
+            "{} — {:.2} s, {:.0} Hz{}\nClick or LOAD WAV: another sample · right-click: remove it · or drop a WAV file on the panel",
+            s.name,
+            s.seconds(),
+            s.rate,
+            if s.truncated { " (cut)" } else { "" }
+        ),
+        None => "No sample yet: click or LOAD WAV to pick a WAV file, or drop one on the panel".into(),
+    };
+    let lr = lr.on_hover_text(info.clone());
+    if lr.clicked() || lbr.on_hover_text(info).clicked() {
+        start_dialog(st, now, || bank::load_sample_task(ch));
+    }
+    if lr.secondary_clicked() && sample.is_some() {
+        state.set_sample(ch, None);
+        say(st, Some(format!("Voice {}: sample removed", VOICE_LETTERS[ch])), now);
+    }
+
+    // LP / HP
+    let id = vk(VoiceParam::FilterHp);
+    let hp = access.get(id) >= FILTER_HP_THRESHOLD;
+    if toggle_switch(ui, g, Id::new(("mod_hp", ch)), 704.0, 282.0, hp).on_hover_text("Filter: low-pass / high-pass").clicked() {
+        access.begin(id);
+        access.set(id, if hp { 10.0 } else { 0.0 });
+        access.set(id, if hp { 0.0 } else { 10.0 });
+        access.end(id);
+    }
+    text(ui, g, 694.0, 296.0, "LP", 6.0, INK);
+    text(ui, g, 714.0, 296.0, "HP", 6.0, INK);
+    text(ui, g, 659.0, 316.0, "SAMPLE  ·  FILTER", 8.0, gold);
+
+    // waveform with START and END (drag either one)
+    let (x0, x1, y0, y1) = (598.0, 720.0, 382.0, 412.0);
+    let area = g.r(x0, y0, x1, y1);
+    ui.painter().rect_filled(area, g.l(2.0), Color32::from_rgb(14, 16, 15));
+    let start_id = vk(VoiceParam::PitchDecay);
+    let end_id = vk(VoiceParam::PitchDecayVol);
+    let (sv, ev) = (access.get(start_id) / 10.0, access.get(end_id) / 10.0);
+    let wr = ui.interact(area, Id::new(("smpl_wave", ch)), g.sense(Sense::click_and_drag()));
+    if let Some(s) = &sample {
+        let n = s.peaks.len().max(1);
+        let peak = s.peaks.iter().fold(1e-3f32, |m, p| m.max(*p));
+        let (lo, hi) = (sv.min(ev), sv.max(ev));
+        for (i, p) in s.peaks.iter().enumerate() {
+            let f = (i as f32 + 0.5) / n as f32;
+            let x = x0 + 1.0 + f * (x1 - x0 - 2.0);
+            let h = (p / peak) * (y1 - y0) * 0.45;
+            let ym = (y0 + y1) / 2.0;
+            let col = if f >= lo && f <= hi { Color32::from_rgb(120, 220, 150) } else { Color32::from_rgb(50, 80, 60) };
+            ui.painter().line_segment([g.p(x, ym - h), g.p(x, ym + h.max(0.2))], Stroke::new(g.l(0.5).max(1.0), col));
+        }
+    } else {
+        text(ui, g, (x0 + x1) / 2.0, (y0 + y1) / 2.0, "LOAD WAV or drop a file here", 6.0, INK_DIM);
+    }
+    let mx = |v: f32| x0 + 1.0 + v.clamp(0.0, 1.0) * (x1 - x0 - 2.0);
+    for (v, label) in [(sv, "S"), (ev, "E")] {
+        ui.painter().line_segment([g.p(mx(v), y0), g.p(mx(v), y1)], Stroke::new(g.l(1.2), ORANGE_HI));
+        text(ui, g, mx(v), y0 - 3.5, label, 5.0, ORANGE_HI);
+    }
+    if wr.drag_started() || wr.clicked() {
+        if let Some(p) = wr.interact_pointer_pos() {
+            let f = ((p.x - g.p(x0 + 1.0, 0.0).x) / g.l(x1 - x0 - 2.0)).clamp(0.0, 1.0);
+            st.wave_drag = Some(if (f - sv).abs() <= (f - ev).abs() { 0 } else { 1 });
+            access.begin(if st.wave_drag == Some(0) { start_id } else { end_id });
+        }
+    }
+    if let (Some(which), Some(p)) = (st.wave_drag, wr.interact_pointer_pos()) {
+        if wr.dragged() || wr.clicked() || wr.drag_started() {
+            let f = ((p.x - g.p(x0 + 1.0, 0.0).x) / g.l(x1 - x0 - 2.0)).clamp(0.0, 1.0);
+            access.set(if which == 0 { start_id } else { end_id }, f * 10.0);
+        }
+    }
+    if wr.drag_stopped() || wr.clicked() {
+        if let Some(which) = st.wave_drag.take() {
+            access.end(if which == 0 { start_id } else { end_id });
+            state.trig_req.fetch_or(1 << ch, Relaxed);
+        }
+    }
+    wr.on_hover_text(format!(
+        "START {:.1}% · END {:.1}%{} — drag the nearest marker (S or E). END before START plays the sample backwards.",
+        sv * 100.0,
+        ev * 100.0,
+        if ev < sv { " (backwards)" } else { "" }
+    ));
+}
+
+/// RAND on the SAMPLE engine: a random treatment of the sample (pitch within an octave, start,
+/// fade, attack, filter); the sample, its level and its end stay.
+fn randomize_sample_voice(access: &dyn ParamAccess, st: &mut UiState, ch: usize) {
+    let mut r = || st.rand15() as f32 / 32767.0;
+    let vk = |p: VoiceParam| ParamId::Voice(ch, p);
+    let set = |p: VoiceParam, v: f32| access.set_gesture(vk(p), v.clamp(0.0, 9.99999));
+    set(VoiceParam::ToneTune, 4.0 + 2.0 * r());
+    set(VoiceParam::ToneDecay, if r() < 0.4 { 10.0 } else { 3.0 + 6.0 * r() });
+    set(VoiceParam::PitchDecay, if r() < 0.6 { 0.0 } else { 3.0 * r() });
+    set(VoiceParam::PhaseModRate, if r() < 0.7 { 0.0 } else { 4.0 * r() });
+    set(VoiceParam::PhaseModLev, if r() < 0.6 { 0.0 } else { 5.0 * r() });
+    set(VoiceParam::NoiseVolume, if r() < 0.7 { 0.0 } else { 4.0 * r() });
+    set(VoiceParam::NoiseDecay, 1.0 + 4.0 * r());
+    set(VoiceParam::FilterFreq, if r() < 0.4 { 10.0 } else { 5.0 + 5.0 * r() });
+    set(VoiceParam::FilterReso, 5.0 * r());
+    set(VoiceParam::FilterDecay, if r() < 0.6 { 0.0 } else { 6.0 * r() });
 }
 
 /// RAND on the MP7 engine: the instrument's own sound, each used knob moved a little at random

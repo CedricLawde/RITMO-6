@@ -32,7 +32,7 @@ pub struct VoiceSettings {
     pub mp7_inst: f32,
 }
 
-/// The three sound engines.
+/// The four sound engines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum SoundEngine {
     /// MINI: the punchy first-day engine (src/classic.rs)
@@ -42,6 +42,27 @@ pub enum SoundEngine {
     Original,
     /// MP7: Mini Pops 7 style instruments (src/mp7.rs)
     Mp7,
+    /// SAMPLE: a sample player per voice (src/sampler.rs)
+    Sample,
+}
+
+impl SoundEngine {
+    pub const ALL: [SoundEngine; 4] = [SoundEngine::Mini, SoundEngine::Original, SoundEngine::Mp7, SoundEngine::Sample];
+
+    /// Position in `ALL` (and in the per-engine sound memory).
+    pub fn index(self) -> usize {
+        match self {
+            SoundEngine::Mini => 0,
+            SoundEngine::Original => 1,
+            SoundEngine::Mp7 => 2,
+            SoundEngine::Sample => 3,
+        }
+    }
+
+    /// The short name on the panel.
+    pub fn short(self) -> &'static str {
+        ["MINI", "ORIG", "MP7", "SMPL"][self.index()]
+    }
 }
 
 impl VoiceSettings {
@@ -141,6 +162,8 @@ pub struct Voice {
     pub pan_offset: f32,
     classic: Classic,
     mp7: Mp7,
+    /// SAMPLE engine: this voice's sample player
+    pub sampler: crate::sampler::Sampler,
     /// Retrigger overload, as on the TR-808 / TR-909 (see SATURATION.md): every hit adds one
     /// unit of charge on top of what is left from the previous hits, and the charge leaks away
     /// with a time constant tied to the voice's own decay. An isolated hit leaves 1 (clean);
@@ -183,6 +206,7 @@ impl Voice {
             pan_offset: 0.0,
             classic: Classic::default(),
             mp7: Mp7::default(),
+            sampler: crate::sampler::Sampler::default(),
             charge: 0.0,
             drift_pitch_v: 0.0,
             drift_decay_v: 0.0,
@@ -272,10 +296,11 @@ impl Voice {
         self.classic.trigger();
         let seed = self.rng;
         self.mp7.trigger(seed);
+        self.sampler.trigger();
         self.pan_offset = if pan_random > 0.0 { self.rand() * 5.0 * pan_random.clamp(0.0, 1.0) } else { 0.0 };
     }
 
-    /// MINI (the first-day engine), the decoded ORIGINAL, or MP7 (Mini Pops 7 style).
+    /// MINI (the first-day engine), the decoded ORIGINAL, MP7 (Mini Pops 7 style) or SAMPLE.
     fn render_engine(&mut self, s: &VoiceSettings, sr: f32, engine: SoundEngine) -> f32 {
         match engine {
             SoundEngine::Mini => {
@@ -284,6 +309,9 @@ impl Voice {
             }
             SoundEngine::Mp7 => {
                 return self.mp7.render(s, crate::mp7::instrument_index(s.mp7_inst), sr);
+            }
+            SoundEngine::Sample => {
+                return self.sampler.render(s, sr);
             }
             SoundEngine::Original => {}
         }

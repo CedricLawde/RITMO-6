@@ -3,11 +3,35 @@
 **Free 6-voice analog-style drum machine — VST3 · CLAP · standalone (Windows 64-bit)**
 *Boîte à rythmes analogique 6 voix, gratuite — VST3 · CLAP · autonome (Windows 64 bits)*
 
-**Version 2.4.1** · [Download / Télécharger](../../releases/latest)
+**Version 3.0.0** · [Download / Télécharger](../../releases/latest)
 
 ![Ritmo-6 user manual](manual/user-manual-ritmo6.png)
+![Ritmo-6 user manual, page 2](manual/user-manual-ritmo6-2.png)
 
-*Mode d'emploi en français : [manual/mode-emploi-ritmo6.png](manual/mode-emploi-ritmo6.png)*
+*Mode d'emploi en français : [page 1](manual/mode-emploi-ritmo6.png) · [page 2](manual/mode-emploi-ritmo6-2.png)*
+
+## What's new in 3.0 / Nouveautés de la 3.0
+- A fourth sound engine, **SAMPLE**: a sample player per voice. Load a WAV file in a voice's module (LOAD WAV, or drop
+  the file on the window). Its knobs become TUNE (semitones), DECAY, VOLUME, **START**, **END** (END before START plays
+  backwards), ATTACK, DRIVE, SWEEP, SWEEP TIME, CUTOFF, RESO, F.ENV and LP / HP; the waveform shows START and END,
+  which can be dragged. Every front-panel function applies (grid, MULTI, ACCENT, PROB, LENGTH, NUDGE, DRIFT, SWING,
+  PAN RND, saturation, FX sends, mixer). Samples are kept inside projects, banks and module files (up to 10 s each).
+- **An engine per voice**: the SOUND switch now has four positions (MINI · ORIG · MP7 · SMPL), and each voice can have
+  its own engine with the ◀ ▶ arrows beside its name in the module. Each engine keeps its own sound for every voice.
+- The user manual now has two pages.
+
+*Quatrième moteur **SAMPLE** : un lecteur de sample par voix (LOAD WAV ou fichier glissé sur la fenêtre), avec TUNE,
+DECAY, VOLUME, START, END (à l'envers si END est avant START), ATTACK, DRIVE, SWEEP, filtre LP / HP, et toutes les
+fonctions de la façade. Un **moteur par voix** (◀ ▶ à côté du nom dans le module) ; SOUND a 4 positions. Les samples
+sont gardés dans les projets et banques. Mode d'emploi sur deux pages.*
+
+## Fix in 2.4.2 / Correction 2.4.2
+Each sound engine now keeps its own sounds: switching MINI · ORIG · MP7 no longer leaves a voice with knobs made for
+another engine. The engine you leave keeps its sounds and gets them back when you return; an engine not played yet
+starts from its own kit. Kept with projects and banks.
+
+*Chaque moteur garde ses propres sons : changer de moteur ne laisse plus des réglages faits pour un autre moteur.
+Le moteur quitté retrouve ses sons quand on y revient ; gardé avec les projets et les banques.*
 
 ## What's new in 2.4 / Nouveautés de la 2.4
 A third sound engine, **MP7**: very analog 1960s rhythm-box instruments in the spirit of the Mini Pops 7 —
@@ -79,7 +103,8 @@ de chances de jouer) et **LENGTH** (chaque voix boucle sur sa propre longueur : 
 
 ## Features / Fonctions
 - 6 synthesized voices (tone oscillator with pitch sweep + filtered noise), each with its own sound module, RAND, LOAD/SAVE
-- Three sound engines: **MINI** (punchy, Minipops-style), **ORIG** and **MP7** (15 vintage rhythm-box
+- Four sound engines, globally or per voice: **MINI** (punchy, Minipops-style), **ORIG**, **SAMPLE** (WAV player per
+  voice) and **MP7** (15 vintage rhythm-box
   instruments, quijada and guiro included); 16 factory kits + the MINI and MP7 kits
 - 16-step × 6-row sequencer, 16 programs, RESET / COPY / PASTE / RANDOM
 - Per step: **MULTIPLY** (1–4 hits), **ACCENT**, **PROBABILITY**; per voice: its own **loop length**
@@ -106,13 +131,6 @@ Download the latest files from the [Releases](../../releases/latest) page:
 - `Ritmo-6.clap` → copy to `C:\Program Files\Common Files\CLAP`
 - `Ritmo-6.exe` → standalone app (space bar = start/stop)
 
-On macOS (Apple Silicon and Intel, macOS 11 or later), unzip `Ritmo-6-macOS.zip`:
-- `Ritmo-6.vst3` → copy to `~/Library/Audio/Plug-Ins/VST3`
-- `Ritmo-6.clap` → copy to `~/Library/Audio/Plug-Ins/CLAP`
-- `Ritmo-6.app` → copy to `Applications`
-
-No Audio Unit yet, so Logic Pro and GarageBand can't load it (Ableton Live, Bitwig, Reaper, Cubase, Studio One can).
-
 Then rescan plugins in your DAW. The plugin appears under the vendor **Geranium**.
 
 MIDI: notes 36–41 = voices A–F · 42–57 = programs 1–16 · 58+ = hold to play.
@@ -136,11 +154,6 @@ ASIO in the standalone app: `cargo build --release --features ritmo6/asio` with 
 Steinberg's ASIO SDK (used under its GPL-3 option) and `LIBCLANG_PATH` to a folder holding `libclang.dll`.
 `bundle.ps1` fetches both into `target/` by itself (the SDK from steinberg.net, libclang with pip) and falls back
 to a WASAPI-only build if it can't. ASIO is a trademark of Steinberg Media Technologies GmbH.
-On macOS, `./bundle.sh` builds and fills `dist/` with `Ritmo-6.app`, `Ritmo-6.vst3`, `Ritmo-6.clap` and
-`Ritmo-6-macOS.zip` (universal Apple Silicon + Intel once `rustup target add x86_64-apple-darwin` is done);
-`./bundle.sh --install` also copies them into place. They are signed ad hoc: they run on the Mac that built them,
-but other Macs need a Developer ID signature and notarization (`SIGN_ID="Developer ID Application: …" ./bundle.sh`,
-then `xcrun notarytool`).
 `cargo test --release` runs the tests. Changes and how they were checked are listed in [AUDIT.md](AUDIT.md).
 
 ## Credits

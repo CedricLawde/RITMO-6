@@ -83,6 +83,11 @@ pub enum ParamId {
     Mp7,
     /// The MP7 instrument voice `c` plays (0..14, see mp7::INSTRUMENT_NAMES). Added in 2.4.
     Mp7Inst(usize),
+    /// SAMPLE sound engine on (added in 3.0, last): it takes the place of every other engine.
+    Sampler,
+    /// The engine voice `c` plays (3.0): 0 = the one SOUND chooses, 1 MINI, 2 ORIGINAL, 3 MP7,
+    /// 4 SAMPLE.
+    VoiceEngine(usize),
     /// FX send of voice `c` to bus `k` (0 PHASER, 1 DIST, 2 DELAY, 3 SPRING), 0..1.
     Send(usize, usize),
     /// A setting of the shared FX section.
@@ -223,7 +228,7 @@ pub fn fx_level_gain(v: f32) -> f32 {
 
 pub const DELAY_MODE_NAMES: [&str; 3] = ["TAPE", "BBD", "MOD"];
 
-pub const NUM_PARAMS: usize = 27 + NUM_CH + NUM_CH * VOICE_PARAMS.len() + NUM_CH * NUM_FX_BUSES + NUM_FX_PARAMS;
+pub const NUM_PARAMS: usize = 28 + NUM_CH + NUM_CH + NUM_CH * VOICE_PARAMS.len() + NUM_CH * NUM_FX_BUSES + NUM_FX_PARAMS;
 
 impl ParamId {
     pub fn index(self) -> usize {
@@ -244,6 +249,8 @@ impl ParamId {
             ParamId::Accent => 25 + NUM_CH * VOICE_PARAMS.len() + NUM_CH * NUM_FX_BUSES + NUM_FX_PARAMS,
             ParamId::Mp7 => 26 + NUM_CH * VOICE_PARAMS.len() + NUM_CH * NUM_FX_BUSES + NUM_FX_PARAMS,
             ParamId::Mp7Inst(c) => 27 + NUM_CH * VOICE_PARAMS.len() + NUM_CH * NUM_FX_BUSES + NUM_FX_PARAMS + c,
+            ParamId::Sampler => 27 + NUM_CH + NUM_CH * VOICE_PARAMS.len() + NUM_CH * NUM_FX_BUSES + NUM_FX_PARAMS,
+            ParamId::VoiceEngine(c) => 28 + NUM_CH + NUM_CH * VOICE_PARAMS.len() + NUM_CH * NUM_FX_BUSES + NUM_FX_PARAMS + c,
         }
     }
 
@@ -283,6 +290,10 @@ impl ParamId {
         for c in 0..NUM_CH {
             v.push(ParamId::Mp7Inst(c));
         }
+        v.push(ParamId::Sampler);
+        for c in 0..NUM_CH {
+            v.push(ParamId::VoiceEngine(c));
+        }
         v
     }
 
@@ -317,6 +328,8 @@ pub enum Show {
     Mp7,
     /// The name of an MP7 instrument.
     Mp7Inst,
+    /// The engine of one voice (or "as SOUND").
+    VoiceEngine,
     /// Two-sided drift: 50 % = none, below = late, above = early.
     Drift,
     /// -1..1 = half a step early .. half a step late.
@@ -432,6 +445,7 @@ impl Spec {
             Show::Sound => (if plain >= 0.5 { "Original" } else { "Mini" }).to_string(),
             Show::Mp7 => (if plain >= 0.5 { "On (MP7 sound)" } else { "Off" }).to_string(),
             Show::Mp7Inst => crate::mp7::INSTRUMENT_NAMES[crate::mp7::instrument_index(plain)].to_string(),
+            Show::VoiceEngine => VOICE_ENGINE_NAMES[(plain.round().max(0.0) as usize).min(4)].to_string(),
             Show::Drift => {
                 let amount = ((plain - 0.5) * 200.0).round();
                 if amount.abs() < 1.0 {
@@ -716,6 +730,24 @@ pub fn spec(id: ParamId) -> Spec {
             curve: Curve::Linear,
             show: Show::Mp7Inst,
         },
+        ParamId::Sampler => Spec {
+            name: "Sample Sound",
+            short: "SMPL",
+            min: 0.0,
+            max: 1.0,
+            default: 0.0,
+            curve: Curve::Toggle,
+            show: Show::OnOff,
+        },
+        ParamId::VoiceEngine(_) => Spec {
+            name: "Engine",
+            short: "ENGINE",
+            min: 0.0,
+            max: 4.0,
+            default: 0.0,
+            curve: Curve::Linear,
+            show: Show::VoiceEngine,
+        },
         ParamId::Voice(c, p) => {
             let mut s = voice_spec(p);
             // kits hold the 13 sound knobs; Pan Random, Nudge and Drift keep their own defaults
@@ -787,6 +819,11 @@ pub fn apply_kit(access: &dyn ParamAccess, kit: usize) {
     let mp7 = kit == MP7_KIT_CHOICE;
     access.set_gesture(ParamId::Sound, if kit == 0 || mp7 { 0.0 } else { 1.0 });
     access.set_gesture(ParamId::Mp7, if mp7 { 1.0 } else { 0.0 });
+    // a kit is made for one engine: every voice follows SOUND again (samples stay loaded)
+    access.set_gesture(ParamId::Sampler, 0.0);
+    for c in 0..NUM_CH {
+        access.set_gesture(ParamId::VoiceEngine(c), 0.0);
+    }
     if mp7 {
         for c in 0..NUM_CH {
             access.set_gesture(ParamId::Mp7Inst(c), MP7_INSTRUMENTS[c] as f32);
@@ -823,42 +860,136 @@ pub fn accent_gain(knob: f32) -> f32 {
     1.0 + 0.6 * knob.clamp(0.0, 1.0)
 }
 
-/// The engine a set of parameters plays (MP7 takes the place of MINI / ORIGINAL when on).
+/// Names of a voice's engine choice (VoiceEngine values 0..4).
+pub const VOICE_ENGINE_NAMES: [&str; 5] = ["As SOUND", "Mini", "Original", "MP7", "Sample"];
+
+/// The engine the SOUND selector chooses (SAMPLE, then MP7, take the place of MINI / ORIGINAL).
 pub fn sound_engine(access: &dyn ParamAccess) -> crate::dsp::SoundEngine {
+    global_engine(|id| access.get(id))
+}
+
+/// The same from any parameter reader (the audio thread's).
+pub fn global_engine(get: impl Fn(ParamId) -> f32) -> crate::dsp::SoundEngine {
     use crate::dsp::SoundEngine;
-    if access.get(ParamId::Mp7) >= 0.5 {
+    if get(ParamId::Sampler) >= 0.5 {
+        SoundEngine::Sample
+    } else if get(ParamId::Mp7) >= 0.5 {
         SoundEngine::Mp7
-    } else if access.get(ParamId::Sound) >= 0.5 {
+    } else if get(ParamId::Sound) >= 0.5 {
         SoundEngine::Original
     } else {
         SoundEngine::Mini
     }
 }
 
-/// Choose the sound engine from the panel. Turning MP7 on gives every voice the sound of the
-/// MP7 instrument it is set to (the knobs mean other things on MP7); the mixer stays as it is.
-pub fn set_sound_engine(access: &dyn ParamAccess, engine: crate::dsp::SoundEngine) {
+/// A voice's own engine choice: None = it follows SOUND.
+pub fn voice_engine_choice(v: f32) -> Option<crate::dsp::SoundEngine> {
+    match v.round() as i32 {
+        n @ 1..=4 => Some(crate::dsp::SoundEngine::ALL[n as usize - 1]),
+        _ => None,
+    }
+}
+
+/// The engine voice `c` plays: its own choice, or the one SOUND chooses.
+pub fn engine_of_voice(get: impl Fn(ParamId) -> f32, c: usize) -> crate::dsp::SoundEngine {
+    voice_engine_choice(get(ParamId::VoiceEngine(c))).unwrap_or_else(|| global_engine(get))
+}
+
+pub fn voice_engine(access: &dyn ParamAccess, c: usize) -> crate::dsp::SoundEngine {
+    engine_of_voice(|id| access.get(id), c)
+}
+
+/// The 13 sound knobs of voice `c`, as they are now.
+fn current_sound(access: &dyn ParamAccess, c: usize) -> [f32; 13] {
+    std::array::from_fn(|i| access.get(ParamId::Voice(c, VOICE_PARAMS[i])))
+}
+
+/// Keep every voice's sound as the sound of the engine it plays now (before another engine or a
+/// kit of another engine replaces it).
+pub fn keep_engine_sounds(access: &dyn ParamAccess, state: &crate::state::SharedState) {
+    for c in 0..NUM_CH {
+        state.set_engine_sound(voice_engine(access, c).index(), c, Some(current_sound(access, c)));
+    }
+}
+
+/// The sound an engine starts from on voice `c` when it has never played there.
+fn default_sound(access: &dyn ParamAccess, state: &crate::state::SharedState, engine: crate::dsp::SoundEngine, c: usize) -> [f32; 13] {
     use crate::dsp::SoundEngine;
-    let was_mp7 = access.get(ParamId::Mp7) >= 0.5;
     match engine {
-        SoundEngine::Mini => {
-            access.set_gesture(ParamId::Mp7, 0.0);
-            access.set_gesture(ParamId::Sound, 0.0);
-        }
+        SoundEngine::Mini => MINI_KIT.voices[c],
         SoundEngine::Original => {
-            access.set_gesture(ParamId::Mp7, 0.0);
-            access.set_gesture(ParamId::Sound, 1.0);
+            let k = state.kit.load(std::sync::atomic::Ordering::Relaxed) as usize;
+            let k = if (1..=NUM_KITS).contains(&k) { k } else { 1 };
+            kit_choice(k).voices[c]
         }
-        SoundEngine::Mp7 => {
-            access.set_gesture(ParamId::Mp7, 1.0);
-            if !was_mp7 {
-                for c in 0..NUM_CH {
-                    let inst = crate::mp7::instrument_index(access.get(ParamId::Mp7Inst(c)));
-                    load_mp7_instrument(access, c, inst);
-                }
+        SoundEngine::Mp7 => crate::mp7::preset(crate::mp7::instrument_index(access.get(ParamId::Mp7Inst(c)))),
+        SoundEngine::Sample => crate::sampler::DEFAULT_KNOBS,
+    }
+}
+
+/// Voice `c` goes from engine `from` to engine `to`: `from` keeps the voice's sound, and the
+/// voice gets back the sound `to` had last time (or `to`'s own starting sound).
+fn move_voice(access: &dyn ParamAccess, state: &crate::state::SharedState, c: usize, from: crate::dsp::SoundEngine, to: crate::dsp::SoundEngine) {
+    if from == to {
+        return;
+    }
+    state.set_engine_sound(from.index(), c, Some(current_sound(access, c)));
+    let kept = state.engine_sounds()[to.index()][c];
+    // SAMPLE gives back its worked sound only when the voice still holds a sample; otherwise it
+    // starts from its base settings (PAN RANDOM 0 % included)
+    let kept = if to == crate::dsp::SoundEngine::Sample && state.sample(c).is_none() { None } else { kept };
+    match kept {
+        Some(sound) => {
+            for (i, v) in sound.iter().enumerate() {
+                access.set_gesture(ParamId::Voice(c, VOICE_PARAMS[i]), *v);
+            }
+        }
+        None if to == crate::dsp::SoundEngine::Sample => apply_sample_defaults(access, c),
+        None => {
+            for (i, v) in default_sound(access, state, to, c).iter().enumerate() {
+                access.set_gesture(ParamId::Voice(c, VOICE_PARAMS[i]), *v);
             }
         }
     }
+}
+
+/// SAMPLE's base settings on voice `c` (TUNE 0, DECAY max, VOLUME 100 %, START 0 %, END 100 %,
+/// no ATTACK, DRIVE 0 %, SWEEP 0, SWEEP TIME and F.ENV 9.8 ms, CUTOFF 14 kHz, RESO 0 %, LP,
+/// PAN RANDOM 0 %).
+pub fn apply_sample_defaults(access: &dyn ParamAccess, c: usize) {
+    for (i, v) in crate::sampler::DEFAULT_KNOBS.iter().enumerate() {
+        access.set_gesture(ParamId::Voice(c, VOICE_PARAMS[i]), *v);
+    }
+    access.set_gesture(ParamId::Voice(c, VoiceParam::PanRandom), 0.0);
+}
+
+/// Choose the SOUND engine from the panel. The knobs mean different things on each engine, so
+/// each engine keeps its own sounds, voice by voice: the voices that follow SOUND keep their
+/// sounds for the engine left and get back the sounds the new engine had last time. An engine
+/// never played yet starts from its own sounds: the MINI kit, the factory kit last loaded (kit 1
+/// otherwise) for ORIGINAL, each voice's MP7 instrument for MP7, a whole untouched sample for
+/// SAMPLE. Voices with their own engine, the mixer and the patterns stay as they are.
+pub fn set_sound_engine(access: &dyn ParamAccess, state: &crate::state::SharedState, engine: crate::dsp::SoundEngine) {
+    use crate::dsp::SoundEngine;
+    let was: [SoundEngine; NUM_CH] = std::array::from_fn(|c| voice_engine(access, c));
+    access.set_gesture(ParamId::Sampler, if engine == SoundEngine::Sample { 1.0 } else { 0.0 });
+    access.set_gesture(ParamId::Mp7, if engine == SoundEngine::Mp7 { 1.0 } else { 0.0 });
+    match engine {
+        SoundEngine::Mini => access.set_gesture(ParamId::Sound, 0.0),
+        SoundEngine::Original => access.set_gesture(ParamId::Sound, 1.0),
+        _ => {}
+    }
+    for c in 0..NUM_CH {
+        move_voice(access, state, c, was[c], voice_engine(access, c));
+    }
+}
+
+/// Choose the engine of voice `c` alone (None = follow SOUND again), with the same keeping of
+/// each engine's sounds as the SOUND selector.
+pub fn set_voice_engine(access: &dyn ParamAccess, state: &crate::state::SharedState, c: usize, engine: Option<crate::dsp::SoundEngine>) {
+    let was = voice_engine(access, c);
+    access.set_gesture(ParamId::VoiceEngine(c), engine.map(|e| e.index() as f32 + 1.0).unwrap_or(0.0));
+    move_voice(access, state, c, was, voice_engine(access, c));
 }
 
 /// Give voice `c` an MP7 instrument with its preset sound.
@@ -930,17 +1061,50 @@ mod mp7_param_tests {
     #[test]
     fn switching_to_mp7_gives_each_voice_its_instrument_sound() {
         let m = Mem::new();
+        let state = crate::state::SharedState::default();
         m.set(ParamId::Mp7Inst(2), crate::mp7::GUIRO as f32);
-        set_sound_engine(&m, SoundEngine::Mp7);
+        set_sound_engine(&m, &state, SoundEngine::Mp7);
         assert_eq!(sound_engine(&m), SoundEngine::Mp7);
         let p = crate::mp7::preset(crate::mp7::GUIRO);
         for (i, vp) in VOICE_PARAMS.iter().enumerate().take(13) {
             assert!((m.get(ParamId::Voice(2, *vp)) - p[i]).abs() < 1e-6);
         }
-        // back to ORIGINAL keeps the knobs; MP7 off
-        set_sound_engine(&m, SoundEngine::Original);
+        // ORIGINAL, never played yet: the factory kit's sounds, not the guiro's knobs
+        set_sound_engine(&m, &state, SoundEngine::Original);
         assert_eq!(sound_engine(&m), SoundEngine::Original);
-        assert!((m.get(ParamId::Voice(2, VoiceParam::ToneTune)) - p[0]).abs() < 1e-6);
+        assert!((m.get(ParamId::Voice(2, VoiceParam::ToneTune)) - KITS[0].voices[2][0]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn each_engine_keeps_its_own_sounds() {
+        let m = Mem::new();
+        let state = crate::state::SharedState::default();
+        let knob = |c| ParamId::Voice(c, VoiceParam::FilterReso);
+        // heavy edits on MINI
+        for c in 0..NUM_CH {
+            m.set(knob(c), 1.0 + c as f32);
+        }
+        set_sound_engine(&m, &state, SoundEngine::Mp7);
+        m.set(knob(0), 9.5); // and on MP7
+        set_sound_engine(&m, &state, SoundEngine::Original);
+        m.set(knob(0), 7.25); // and on ORIGINAL
+        // back on MINI: its own edits, untouched by the other engines
+        set_sound_engine(&m, &state, SoundEngine::Mini);
+        for c in 0..NUM_CH {
+            assert!((m.get(knob(c)) - (1.0 + c as f32)).abs() < 1e-6, "MINI voice {c}");
+        }
+        set_sound_engine(&m, &state, SoundEngine::Mp7);
+        assert!((m.get(knob(0)) - 9.5).abs() < 1e-6, "MP7");
+        set_sound_engine(&m, &state, SoundEngine::Original);
+        assert!((m.get(knob(0)) - 7.25).abs() < 1e-6, "ORIGINAL");
+        // kept with the project: a copy of the state gives the same sounds back
+        let copy = crate::state::SharedState::default();
+        copy.restore(&serde_json::from_str(&serde_json::to_string(&state.snapshot()).unwrap()).unwrap());
+        set_sound_engine(&m, &copy, SoundEngine::Mini);
+        assert!((m.get(knob(3)) - 4.0).abs() < 1e-6, "MINI after a save");
+        // older files have none: every engine starts from its own sounds
+        copy.restore(&crate::state::PatternData::default());
+        assert!(copy.engine_sounds().iter().all(|e| e.iter().all(|v| v.is_none())));
     }
 
     #[test]
@@ -964,7 +1128,7 @@ mod mp7_param_tests {
         let m = Mem::new();
         apply_kit(&m, MP7_KIT_CHOICE);
         let vals = Values::read(|id| m.get(id));
-        assert_eq!(vals.engine, SoundEngine::Mp7);
+        assert_eq!(vals.engines, [SoundEngine::Mp7; NUM_CH]);
         let state = crate::state::SharedState::default();
         let mut e = Engine::new(48000.0);
         e.note_on(&state, 0, crate::engine::BASE_NOTE + 5, 1.0); // F: quijada
@@ -976,5 +1140,132 @@ mod mp7_param_tests {
             peak = peak.max(f.voices[5].abs());
         }
         assert!(peak > 0.05 && peak < 2.0, "quijada through the engine: {peak}");
+    }
+
+    /// A 50 ms 440 Hz sine sample.
+    fn test_sample() -> crate::sampler::SampleData {
+        let data = (0..2400).map(|i| (i as f32 * 440.0 / 48000.0 * std::f32::consts::TAU).sin() * 0.9).collect();
+        crate::sampler::SampleData::new("beep.wav".into(), String::new(), 48000.0, data)
+    }
+
+    #[test]
+    fn each_voice_can_have_its_own_engine() {
+        let m = Mem::new();
+        let state = crate::state::SharedState::default();
+        // voice B on MP7 by itself; the others follow SOUND (MINI)
+        set_voice_engine(&m, &state, 1, Some(SoundEngine::Mp7));
+        assert_eq!(voice_engine(&m, 1), SoundEngine::Mp7);
+        assert_eq!(voice_engine(&m, 0), SoundEngine::Mini);
+        let inst = crate::mp7::instrument_index(m.get(ParamId::Mp7Inst(1)));
+        assert!((m.get(ParamId::Voice(1, VoiceParam::ToneTune)) - crate::mp7::preset(inst)[0]).abs() < 1e-6);
+        // SOUND to ORIGINAL: B keeps MP7 and its sound, the others change
+        let b_tune = m.get(ParamId::Voice(1, VoiceParam::ToneTune));
+        set_sound_engine(&m, &state, SoundEngine::Original);
+        assert_eq!(voice_engine(&m, 1), SoundEngine::Mp7);
+        assert_eq!(voice_engine(&m, 0), SoundEngine::Original);
+        assert!((m.get(ParamId::Voice(1, VoiceParam::ToneTune)) - b_tune).abs() < 1e-6);
+        // B back to SOUND: ORIGINAL's sound for B (the factory kit's, never played there)
+        set_voice_engine(&m, &state, 1, None);
+        assert_eq!(voice_engine(&m, 1), SoundEngine::Original);
+        assert!((m.get(ParamId::Voice(1, VoiceParam::ToneTune)) - KITS[0].voices[1][0]).abs() < 1e-6);
+        // and MP7 again later gives B the MP7 sound it had
+        set_voice_engine(&m, &state, 1, Some(SoundEngine::Mp7));
+        assert!((m.get(ParamId::Voice(1, VoiceParam::ToneTune)) - b_tune).abs() < 1e-6);
+        // a kit puts every voice back on SOUND
+        apply_kit(&m, 2);
+        assert!((0..NUM_CH).all(|c| voice_engine(&m, c) == SoundEngine::Original));
+    }
+
+    #[test]
+    fn a_sample_plays_with_the_panel_functions_and_stays_with_the_project() {
+        use crate::engine::{Engine, Transport, Values};
+        let m = Mem::new();
+        let state = crate::state::SharedState::default();
+        for c in 0..NUM_CH {
+            state.clear_program(0);
+            let _ = c;
+        }
+        // loading a sample gives the voice the SAMPLE engine with its whole, untouched sound
+        let msg = crate::bank::put_sample(&m, &state, 2, test_sample());
+        assert!(msg.contains("beep.wav"), "{msg}");
+        assert_eq!(voice_engine(&m, 2), SoundEngine::Sample);
+        assert!((m.get(ParamId::Voice(2, VoiceParam::PitchDecayVol)) - 10.0).abs() < 1e-6);
+        // it plays through the engine (with accent, drift and the mixer around it)
+        m.set(ParamId::SoundDrift, 1.0);
+        let vals = Values::read(|id| m.get(id));
+        assert_eq!(vals.engines[2], SoundEngine::Sample);
+        let mut e = Engine::new(48000.0);
+        e.note_on(&state, 0, crate::engine::BASE_NOTE + 2, 1.0);
+        e.begin_block(&state, &vals, &Transport::default());
+        let out: Vec<f32> = (0..9600).map(|_| e.next_frame(&state, &vals).voices[2]).collect();
+        let peak = out[..2400].iter().fold(0.0f32, |a, y| a.max(y.abs()));
+        assert!(peak > 0.2, "sample voice too quiet: {peak}");
+        assert!(out[3500..].iter().all(|y| y.abs() < 1e-4), "the sample ends");
+        // NUDGE / sequencer: the voice plays on its steps like the others
+        state.set_step(0, 2, 0, true);
+        state.running.store(true, std::sync::atomic::Ordering::Relaxed);
+        let before = state.hits[2].load(std::sync::atomic::Ordering::Relaxed);
+        let mut e = Engine::new(48000.0);
+        e.begin_block(&state, &vals, &Transport::default());
+        for _ in 0..4800 {
+            e.next_frame(&state, &vals);
+        }
+        assert!(state.hits[2].load(std::sync::atomic::Ordering::Relaxed) > before);
+        // with the project (and banks): the sample's sound comes back
+        let copy = crate::state::SharedState::default();
+        copy.restore(&serde_json::from_str(&serde_json::to_string(&state.snapshot()).unwrap()).unwrap());
+        let back = copy.sample(2).expect("sample kept");
+        assert_eq!(back.name, "beep.wav");
+        assert_eq!(back.data.len(), 2400);
+        assert!(copy.sample(0).is_none());
+        // a module file carries the sample and its engine to another voice
+        let text = crate::bank::module_to_json(&m, &state, 2);
+        let m2 = Mem::new();
+        let s2 = crate::state::SharedState::default();
+        crate::bank::module_from_json(&text, &m2, &s2, 4).unwrap();
+        assert_eq!(voice_engine(&m2, 4), SoundEngine::Sample);
+        assert_eq!(s2.sample(4).map(|s| s.data.len()), Some(2400));
+    }
+
+    #[test]
+    fn sample_engine_starts_from_its_base_settings_unless_a_worked_sample_is_there() {
+        let m = Mem::new();
+        let state = crate::state::SharedState::default();
+        let tune = ParamId::Voice(0, VoiceParam::ToneTune);
+        let pan_rnd = ParamId::Voice(0, VoiceParam::PanRandom);
+        m.set(pan_rnd, 0.7);
+        // no sample: SAMPLE's base settings, PAN RANDOM 0 %
+        set_voice_engine(&m, &state, 0, Some(SoundEngine::Sample));
+        for (i, v) in crate::sampler::DEFAULT_KNOBS.iter().enumerate() {
+            assert!((m.get(ParamId::Voice(0, VOICE_PARAMS[i])) - v).abs() < 1e-6, "knob {i}");
+        }
+        assert_eq!(m.get(pan_rnd), 0.0);
+        assert!((crate::params::volts_to_hz(m.get(ParamId::Voice(0, VoiceParam::FilterFreq))) - 14080.0).abs() < 1.0);
+        assert!((crate::params::env_seconds(m.get(ParamId::Voice(0, VoiceParam::NoiseDecay))) - 0.0098).abs() < 0.0002);
+        // tweaked without a sample, away and back: base settings again
+        m.set(tune, 6.0);
+        set_voice_engine(&m, &state, 0, None);
+        set_voice_engine(&m, &state, 0, Some(SoundEngine::Sample));
+        assert_eq!(m.get(tune), 5.0);
+        // with a sample, worked on, away and back: the worked settings stay
+        crate::bank::put_sample(&m, &state, 0, test_sample());
+        m.set(tune, 6.5);
+        set_voice_engine(&m, &state, 0, None);
+        set_voice_engine(&m, &state, 0, Some(SoundEngine::Sample));
+        assert_eq!(m.get(tune), 6.5);
+        // another sample on a worked voice keeps its settings too
+        crate::bank::put_sample(&m, &state, 0, test_sample());
+        assert_eq!(m.get(tune), 6.5);
+    }
+
+    #[test]
+    fn old_projects_have_no_samples_and_no_voice_engines() {
+        let m = Mem::new();
+        assert!((0..NUM_CH).all(|c| voice_engine(&m, c) == SoundEngine::Mini));
+        assert_eq!(ParamId::Sampler.index(), 184, "after the 2.4 parameters (MP7 177, its instruments 178-183)");
+        let s = crate::state::SharedState::default();
+        s.set_sample(0, Some(std::sync::Arc::new(test_sample())));
+        s.restore(&crate::state::PatternData::default());
+        assert!(s.sample(0).is_none());
     }
 }

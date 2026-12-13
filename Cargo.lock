@@ -2885,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "ritmo6"
-version = "2.4.1"
+version = "3.0.0"
 dependencies = [
  "asio-sys",
  "cpal",
@@ -2902,12 +2902,14 @@ dependencies = [
 
 [[package]]
 name = "ritmo6_vst3"
-version = "2.4.1"
+version = "3.0.0"
 dependencies = [
  "nih_plug",
  "nih_plug_egui",
  "ritmo6",
  "serde",
+ "windows 0.56.0",
+ "windows-core 0.56.0",
 ]
 
 [[package]]

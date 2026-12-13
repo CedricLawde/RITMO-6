@@ -10,6 +10,7 @@ pub mod kits;
 pub mod mp7;
 pub mod params;
 pub mod presets;
+pub mod sampler;
 pub mod setup;
 pub mod state;
 pub mod update;

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", "Bahnschrift", sans-serif;
+    background: radial-gradient(ellipse at 30% 20%, #f4ecdc 0%, #e6dbc4 55%, #d6c8ab 100%);
+    color: #2a2622; position: relative;
+  }
+  .band { position: absolute; left: 0; top: 0; width: 1920px; height: 112px;
+    background: linear-gradient(180deg, #2b2c30, #1c1d20); border-bottom: 6px solid #e2701f; }
+  .title { position: absolute; left: 40px; top: 14px; font-family: "Bahnschrift", "Segoe UI"; font-weight: 700;
+    font-size: 64px; letter-spacing: 2px; color: #f3ead6; }
+  .title span { color: #ef7d2a; }
+  .brand { position: absolute; left: 470px; top: 26px; font-family: "Bahnschrift"; font-size: 22px; color: #ef7d2a; letter-spacing: 6px; }
+  .sub { position: absolute; left: 470px; top: 58px; font-size: 22px; color: #cfc6b4; }
+  .formats { position: absolute; right: 40px; top: 32px; display: flex; gap: 12px; }
+  .formats div { border: 2px solid #ef7d2a; color: #f3ead6; border-radius: 22px; padding: 6px 18px;
+    font-family: "Bahnschrift"; font-size: 20px; letter-spacing: 2px; }
+  .formats .ver { border-color: #6d665a; color: #cfc6b4; }
+
+  h2 { font-family: "Bahnschrift"; font-size: 22px; letter-spacing: 3px; color: #b8521a; margin-bottom: 6px; }
+  .mods { position: absolute; left: 40px; top: 134px; display: flex; gap: 18px; }
+  .mod { width: 263px; }
+  .crop { width: 263px; height: 774px; overflow: hidden; position: relative; border-radius: 10px;
+    box-shadow: 0 10px 16px rgba(60,40,20,.35); }
+  .crop img { position: absolute; width: 1512px; height: 882px; left: -1199px; top: -65px; }
+  .cap { text-align: center; font-family: "Bahnschrift"; font-size: 17px; letter-spacing: 2px; color: #b8521a; margin-top: 8px; }
+
+  .right { position: absolute; left: 890px; top: 130px; width: 990px; }
+  .box { background: rgba(255,250,240,.75); border: 2px solid #d7c6a6; border-radius: 14px; padding: 10px 16px; margin-bottom: 14px;
+    font-size: 15px; line-height: 20px; }
+  .box p { margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 18px; margin-top: 4px; }
+  th { text-align: left; font-family: "Bahnschrift"; font-weight: 700; color: #fff; background: #2b2c30; padding: 3px 8px; }
+  td { padding: 2px 8px; border-bottom: 1px solid #e0d2b6; vertical-align: top; }
+  td:first-child { font-family: "Bahnschrift"; font-weight: 700; color: #6e4a2a; white-space: nowrap; }
+  .tag { display: inline-block; background: #2b2c30; color: #f3ead6; border-radius: 4px; padding: 0 6px;
+    font-family: "Bahnschrift"; font-size: 13px; letter-spacing: 1px; margin-right: 4px; }
+  .small { font-size: 13px; line-height: 17px; color: #4a443c; }
+  .two { display: flex; gap: 14px; }
+  .two .box { flex: 1; }
+</style>
+</head>
+<body>
+  <div class="band"></div>
+  <div class="title">RITMO<span>·</span>6</div>
+  <div class="brand">GERANIUM</div>
+  <div class="sub">Mode d'emploi — page 2 : les 4 moteurs de son</div>
+  <div class="formats"><div class="ver">v3.0.0</div><div>VST3</div><div>CLAP</div><div>AUTONOME</div></div>
+
+  <div class="mods">
+    <div class="mod"><div class="crop"><img src="module.png"></div><div class="cap">MINI · ORIG</div></div>
+    <div class="mod"><div class="crop"><img src="module-mp7.png"></div><div class="cap">MP7</div></div>
+    <div class="mod"><div class="crop"><img src="module-sample.png"></div><div class="cap">SAMPLE</div></div>
+  </div>
+
+  <div class="right">
+    <div class="box">
+      <h2>QUATRE MOTEURS, UN PAR VOIX SI VOUS VOULEZ</h2>
+      <p>Le sélecteur <b>SOUND</b> (sous les voix) a 4 positions : <b>MINI</b> · <b>ORIG</b> · <b>MP7</b> · <b>SMPL</b>.
+      Chaque voix peut aussi avoir <b>son propre moteur</b> : ouvrez son module et utilisez les flèches <b>◀ ▶</b> de part et d'autre
+      de son nom. « <b>SOUND: …</b> » = la voix suit le sélecteur ; un nom en <b style="color:#d86a10">orange</b> = son propre moteur
+      (le nom de la tranche, en bas à droite, s'allume aussi en orange).</p>
+      <p>Chaque moteur <b>garde ses propres sons</b>, voix par voix : en revenant à un moteur, la voix retrouve ses réglages.
+      Un kit remet toutes les voix sur SOUND. Toutes les fonctions de la façade s'appliquent à chaque moteur :
+      grille, MULTI, ACCENT, PROB, LENGTH, NUDGE, DRIFT, SWING, PAN RND, saturation, envois FX, mixeur.</p>
+    </div>
+    <div class="two">
+      <div class="box">
+        <h2>MP7</h2>
+        <p><b>◀ ▶</b> sous l'afficheur rouge : 15 instruments (Bass Drum, Snare 1–2, Rimshot, Claves, Cowbell,
+        Small / Large Bongo, Conga, Hihat, Cymbal 1–2, Tambourine, Guiro, <b>Quijada</b>). Un clic sur l'afficheur redonne
+        à l'instrument son son d'origine.</p>
+        <table>
+          <tr><th>Bouton</th><th>Rôle sur MP7</th></tr>
+          <tr><td>FREQ · DECAY · LEVEL</td><td>hauteur · durée (LENGTH pour guiro, quijada) · niveau</td></tr>
+          <tr><td>ATTACK · SWEEP / FREQ 2</td><td>attaque · glissando des toms / 2ᵉ ton</td></tr>
+          <tr><td>RATE · DENSITY</td><td>vitesse et densité du guiro et du quijada</td></tr>
+          <tr><td>LEVEL 2 · DECAY 2</td><td>2ᵉ ton · SWEEP TIME / RING selon l'instrument</td></tr>
+          <tr><td>TICK · HIGHPASS · RESO</td><td>clic · coupe-bas · résonance / DRIVE</td></tr>
+          <tr><td>NORM / DARK</td><td>son plus sourd</td></tr>
+        </table>
+        <p class="small">Les boutons qu'un instrument n'utilise pas sont grisés.</p>
+      </div>
+      <div class="box">
+        <h2>SAMPLE</h2>
+        <p><b>LOAD WAV</b> (ou un clic sur l'afficheur, ou un fichier WAV <b>glissé</b> sur la fenêtre) charge un son dans la voix ;
+        clic droit sur l'afficheur = l'enlever. WAV 8 à 32 bits, mono ou stéréo, 10 s au plus.
+        Le sample est <b>gardé dans le projet</b> et dans les banques.</p>
+        <table>
+          <tr><th>Bouton</th><th>Rôle sur SAMPLE</th></tr>
+          <tr><td>TUNE</td><td>hauteur en demi-tons (l'afficheur ; un clic = demi-ton juste)</td></tr>
+          <tr><td>DECAY · VOLUME</td><td>fondu (10 = sample entier) · niveau</td></tr>
+          <tr><td>START · END</td><td>début et fin ; END avant START = à l'envers</td></tr>
+          <tr><td>ATTACK · DRIVE</td><td>fondu d'entrée · saturation</td></tr>
+          <tr><td>SWEEP · SWEEP TIME</td><td>départ jusqu'à 2 octaves plus haut, qui redescend</td></tr>
+          <tr><td>CUTOFF · RESO · F.ENV</td><td>filtre, son enveloppe · interrupteur <b>LP / HP</b></td></tr>
+        </table>
+        <p class="small">La forme d'onde montre START (S) et END (E) : glissez-les à la souris.</p>
+      </div>
+    </div>
+    <div class="box">
+      <h2>MINI · ORIG — LE MODULE DE SON</h2>
+      <p><span class="tag">TONE OSC</span><b>TUNE</b> hauteur (la note s'affiche à droite ; un clic l'accorde juste) · <b>DECAY</b> durée ·
+      <b>VOLUME</b> · <b>P.DECAY / P.DEPTH</b> chute de hauteur (le « pew » des toms et grosses caisses) · <b>PM RATE / PM LEV</b>
+      forme et métal du son.</p>
+      <p><span class="tag">NOISE</span><b>VOLUME · DECAY</b> du bruit · <b>FREQ · RESO · F.DECAY</b> du filtre · interrupteur <b>LP / HP</b>.</p>
+      <p><span class="tag">PAN RND</span>panoramique aléatoire à chaque coup · <span class="tag">RAND</span>son au hasard ·
+      <span class="tag">TRIG</span>écouter · <span class="tag">CLOSE</span>fermer</p>
+      <p class="small">Boutons : glisser haut/bas · <b>Maj</b> = fin · molette · <b>double-clic</b> = valeur d'origine. Survolez pour lire la valeur.</p>
+    </div>
+    <div class="box">
+      <h2>FICHIERS</h2>
+      <p><span class="tag">LOAD / SAVE</span> du module : le son d'une voix, avec son moteur, son instrument MP7 et son sample.
+      <span class="tag">LOAD / SAVE</span> de la plaque : la banque entière. Les projets et banques des versions 1 et 2 s'ouvrent
+      comme avant (toutes les voix sur SOUND, pas de sample).</p>
+    </div>
+  </div>
+</body>
+</html>

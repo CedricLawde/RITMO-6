@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", "Bahnschrift", sans-serif;
+    background: radial-gradient(ellipse at 30% 20%, #f4ecdc 0%, #e6dbc4 55%, #d6c8ab 100%);
+    color: #2a2622; position: relative;
+  }
+  .band { position: absolute; left: 0; top: 0; width: 1920px; height: 112px;
+    background: linear-gradient(180deg, #2b2c30, #1c1d20); border-bottom: 6px solid #e2701f; }
+  .title { position: absolute; left: 40px; top: 14px; font-family: "Bahnschrift", "Segoe UI"; font-weight: 700;
+    font-size: 64px; letter-spacing: 2px; color: #f3ead6; }
+  .title span { color: #ef7d2a; }
+  .brand { position: absolute; left: 470px; top: 26px; font-family: "Bahnschrift"; font-size: 22px; color: #ef7d2a; letter-spacing: 6px; }
+  .sub { position: absolute; left: 470px; top: 58px; font-size: 22px; color: #cfc6b4; }
+  .formats { position: absolute; right: 40px; top: 32px; display: flex; gap: 12px; }
+  .formats div { border: 2px solid #ef7d2a; color: #f3ead6; border-radius: 22px; padding: 6px 18px;
+    font-family: "Bahnschrift"; font-size: 20px; letter-spacing: 2px; }
+  .formats .ver { border-color: #6d665a; color: #cfc6b4; }
+
+  h2 { font-family: "Bahnschrift"; font-size: 22px; letter-spacing: 3px; color: #b8521a; margin-bottom: 6px; }
+  .mods { position: absolute; left: 40px; top: 134px; display: flex; gap: 18px; }
+  .mod { width: 263px; }
+  .crop { width: 263px; height: 774px; overflow: hidden; position: relative; border-radius: 10px;
+    box-shadow: 0 10px 16px rgba(60,40,20,.35); }
+  .crop img { position: absolute; width: 1512px; height: 882px; left: -1199px; top: -65px; }
+  .cap { text-align: center; font-family: "Bahnschrift"; font-size: 17px; letter-spacing: 2px; color: #b8521a; margin-top: 8px; }
+
+  .right { position: absolute; left: 890px; top: 130px; width: 990px; }
+  .box { background: rgba(255,250,240,.75); border: 2px solid #d7c6a6; border-radius: 14px; padding: 10px 16px; margin-bottom: 14px;
+    font-size: 15px; line-height: 20px; }
+  .box p { margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 18px; margin-top: 4px; }
+  th { text-align: left; font-family: "Bahnschrift"; font-weight: 700; color: #fff; background: #2b2c30; padding: 3px 8px; }
+  td { padding: 2px 8px; border-bottom: 1px solid #e0d2b6; vertical-align: top; }
+  td:first-child { font-family: "Bahnschrift"; font-weight: 700; color: #6e4a2a; white-space: nowrap; }
+  .tag { display: inline-block; background: #2b2c30; color: #f3ead6; border-radius: 4px; padding: 0 6px;
+    font-family: "Bahnschrift"; font-size: 13px; letter-spacing: 1px; margin-right: 4px; }
+  .small { font-size: 13px; line-height: 17px; color: #4a443c; }
+  .two { display: flex; gap: 14px; }
+  .two .box { flex: 1; }
+</style>
+</head>
+<body>
+  <div class="band"></div>
+  <div class="title">RITMO<span>·</span>6</div>
+  <div class="brand">GERANIUM</div>
+  <div class="sub">User manual — page 2: the 4 sound engines</div>
+  <div class="formats"><div class="ver">v3.0.0</div><div>VST3</div><div>CLAP</div><div>STANDALONE</div></div>
+
+  <div class="mods">
+    <div class="mod"><div class="crop"><img src="module.png"></div><div class="cap">MINI · ORIG</div></div>
+    <div class="mod"><div class="crop"><img src="module-mp7.png"></div><div class="cap">MP7</div></div>
+    <div class="mod"><div class="crop"><img src="module-sample.png"></div><div class="cap">SAMPLE</div></div>
+  </div>
+
+  <div class="right">
+    <div class="box">
+      <h2>FOUR ENGINES, ONE PER VOICE IF YOU LIKE</h2>
+      <p>The <b>SOUND</b> selector (under the voices) has 4 positions: <b>MINI</b> · <b>ORIG</b> · <b>MP7</b> · <b>SMPL</b>.
+      Each voice can also have <b>its own engine</b>: open its module and use the <b>◀ ▶</b> arrows on either side of its name.
+      "<b>SOUND: …</b>" = the voice follows the selector; a name in <b style="color:#d86a10">orange</b> = its own engine
+      (the strip's name, bottom right, lights orange too).</p>
+      <p>Each engine <b>keeps its own sounds</b>, voice by voice: back on an engine, the voice gets its settings back.
+      A kit puts every voice back on SOUND. Every front-panel function works on every engine: grid, MULTI, ACCENT, PROB,
+      LENGTH, NUDGE, DRIFT, SWING, PAN RND, saturation, FX sends, mixer.</p>
+    </div>
+    <div class="two">
+      <div class="box">
+        <h2>MP7</h2>
+        <p><b>◀ ▶</b> under the red display: 15 instruments (Bass Drum, Snare 1–2, Rimshot, Claves, Cowbell,
+        Small / Large Bongo, Conga, Hihat, Cymbal 1–2, Tambourine, Guiro, <b>Quijada</b>). Click the display to bring the
+        instrument's own sound back.</p>
+        <table>
+          <tr><th>Knob</th><th>On MP7</th></tr>
+          <tr><td>FREQ · DECAY · LEVEL</td><td>pitch · length (LENGTH for guiro, quijada) · level</td></tr>
+          <tr><td>ATTACK · SWEEP / FREQ 2</td><td>attack · drum pitch sweep / second tone</td></tr>
+          <tr><td>RATE · DENSITY</td><td>speed and density of the guiro and quijada</td></tr>
+          <tr><td>LEVEL 2 · DECAY 2</td><td>second tone · SWEEP TIME / RING by instrument</td></tr>
+          <tr><td>TICK · HIGHPASS · RESO</td><td>click · low cut · resonance / DRIVE</td></tr>
+          <tr><td>NORM / DARK</td><td>a duller sound</td></tr>
+        </table>
+        <p class="small">Knobs an instrument doesn't use are dimmed.</p>
+      </div>
+      <div class="box">
+        <h2>SAMPLE</h2>
+        <p><b>LOAD WAV</b> (or click the display, or <b>drop</b> a WAV file on the window) loads a sound into the voice;
+        right-click the display to remove it. WAV 8 to 32-bit, mono or stereo, up to 10 s.
+        The sample is <b>kept in the project</b> and in banks.</p>
+        <table>
+          <tr><th>Knob</th><th>On SAMPLE</th></tr>
+          <tr><td>TUNE</td><td>pitch in semitones (the display; click = whole semitone)</td></tr>
+          <tr><td>DECAY · VOLUME</td><td>fade (10 = whole sample) · level</td></tr>
+          <tr><td>START · END</td><td>start and end; END before START = backwards</td></tr>
+          <tr><td>ATTACK · DRIVE</td><td>fade-in · saturation</td></tr>
+          <tr><td>SWEEP · SWEEP TIME</td><td>starts up to 2 octaves higher, then falls back</td></tr>
+          <tr><td>CUTOFF · RESO · F.ENV</td><td>filter and its envelope · <b>LP / HP</b> switch</td></tr>
+        </table>
+        <p class="small">The waveform shows START (S) and END (E): drag them with the mouse.</p>
+      </div>
+    </div>
+    <div class="box">
+      <h2>MINI · ORIG — THE SOUND MODULE</h2>
+      <p><span class="tag">TONE OSC</span><b>TUNE</b> pitch (its note shows on the right; click it to tune exactly) · <b>DECAY</b> length ·
+      <b>VOLUME</b> · <b>P.DECAY / P.DEPTH</b> pitch drop (the "pew" of toms and kicks) · <b>PM RATE / PM LEV</b> shape and
+      metallic edge.</p>
+      <p><span class="tag">NOISE</span>noise <b>VOLUME · DECAY</b> · filter <b>FREQ · RESO · F.DECAY</b> · <b>LP / HP</b> switch.</p>
+      <p><span class="tag">PAN RND</span>random panning on every hit · <span class="tag">RAND</span>random sound ·
+      <span class="tag">TRIG</span>listen · <span class="tag">CLOSE</span></p>
+      <p class="small">Knobs: drag up/down · <b>Shift</b> = fine · mouse wheel · <b>double-click</b> = default. Hover to read the value.</p>
+    </div>
+    <div class="box">
+      <h2>FILES</h2>
+      <p><span class="tag">LOAD / SAVE</span> in the module: one voice's sound, with its engine, MP7 instrument and sample.
+      <span class="tag">LOAD / SAVE</span> on the plate: the whole bank. Projects and banks from versions 1 and 2 open as before
+      (every voice on SOUND, no sample).</p>
+    </div>
+  </div>
+</body>
+</html>

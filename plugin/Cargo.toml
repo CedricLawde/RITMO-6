@@ -1,6 +1,6 @@
 [package]
 name = "ritmo6_vst3"
-version = "2.4.1"
+version = "3.0.0"
 edition = "2021"
 authors = ["Geranium"]
 license = "GPL-3.0"
@@ -13,3 +13,18 @@ ritmo6 = { path = "..", default-features = false }
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011" }
 nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git", rev = "de421011" }
 serde = { version = "1", features = ["derive"] }
+
+# files dropped on the plugin window (OLE drag-and-drop), see src/drop.rs
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.56"
+windows = { version = "0.56", features = [
+    "implement",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }

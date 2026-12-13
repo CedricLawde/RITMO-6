@@ -71,6 +71,12 @@ where
         let state = self.user_state.clone();
         let egui_state = self.egui_state.clone();
 
+        // Ritmo-6: remember the host window, so the plugin can accept files dropped on its own
+        // window inside it (Windows)
+        self.egui_state.set_parent_window(match parent {
+            ParentWindowHandle::Win32Hwnd(hwnd) => hwnd as isize,
+            _ => 0,
+        });
         let (unscaled_width, unscaled_height) = self.egui_state.size();
         let scaling_factor = self.scaling_factor.load();
         let window = EguiWindow::open_parented(
