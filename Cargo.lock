@@ -2885,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "ritmo6"
-version = "3.1.0"
+version = "3.2.2"
 dependencies = [
  "asio-sys",
  "cpal",
@@ -2896,13 +2896,14 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "windows-sys 0.59.0",
  "winit",
  "winresource",
 ]
 
 [[package]]
 name = "ritmo6_vst3"
-version = "3.1.0"
+version = "3.2.2"
 dependencies = [
  "nih_plug",
  "nih_plug_egui",

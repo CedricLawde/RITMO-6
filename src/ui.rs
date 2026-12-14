@@ -69,6 +69,9 @@ pub struct UiState {
     /// Sound files dropped on the window by the plugin's own drop target (hosts), with where
     /// they landed (egui points); the standalone app's drops come through egui itself.
     pub dropped: Vec<(std::path::PathBuf, Option<Pos2>)>,
+    /// A module sound opened by a double-click on its file (name, text), waiting for the person
+    /// to pick the voice it goes to.
+    pub pending_module: Option<(String, String)>,
 }
 
 impl Default for UiState {
@@ -81,6 +84,7 @@ impl Default for UiState {
             open_module: None,
             wave_drag: None,
             dropped: Vec::new(),
+            pending_module: None,
             paint: None,
             clipboard: None,
             seen_hits: [0; NUM_CH],
@@ -287,6 +291,9 @@ pub fn draw_in(ui: &mut egui::Ui, access: &dyn ParamAccess, state: &SharedState,
                     Color32::from_rgb(255, 200, 120),
                 );
             }
+            if st.pending_module.is_some() {
+                module_voice_picker(ui, g, access, state, st, now);
+            }
             crate::setup::draw(&ctx, g.r(0.0, 0.0, W, H), g.s, &mut st.setup, host);
         }
     }
@@ -330,6 +337,63 @@ fn take_dropped_files(ctx: &egui::Context, g: G, access: &dyn ParamAccess, state
         });
     }
     say(st, Some(msgs.join(" · ")), now);
+}
+
+/// A module sound opened by a double-click on its file: a small window over the panel asks which
+/// voice (A to F) gets it; the voice's module then opens. CANCEL (or Escape) leaves it.
+fn module_voice_picker(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &SharedState, st: &mut UiState, now: f64) {
+    let Some((name, body)) = st.pending_module.clone() else { return };
+    // the panel under it is dimmed and can't be clicked
+    let all = g.r(0.0, 0.0, W, H);
+    ui.interact(all, Id::new("module_picker_block"), g.sense(Sense::click_and_drag()));
+    ui.painter().rect_filled(all, 0.0, Color32::from_black_alpha(150));
+    let (x0, y0, x1, y1) = (250.0, 170.0, 590.0, 320.0);
+    fill(ui, g, x0, y0, x1, y1, 10.0, Color32::from_rgb(236, 120, 36));
+    fill(ui, g, x0 + 5.0, y0 + 5.0, x1 - 5.0, y1 - 5.0, 7.0, Color32::from_rgb(34, 35, 38));
+    let cx = (x0 + x1) / 2.0;
+    text(ui, g, cx, y0 + 24.0, "LOAD A MODULE SOUND", 11.0, Color32::from_rgb(230, 200, 140));
+    let shown = if name.chars().count() > 42 { format!("{}…", name.chars().take(41).collect::<String>()) } else { name.clone() };
+    text(ui, g, cx, y0 + 46.0, &shown, 8.0, ORANGE_HI);
+    text(ui, g, cx, y0 + 64.0, "Into which voice?", 8.5, INK);
+    let mut chosen = None;
+    for ch in 0..NUM_CH {
+        let bx = cx - 100.0 + ch as f32 * 40.0;
+        let r = round_button(ui, g, Id::new(("module_picker", ch)), bx, y0 + 92.0, 13.0, None)
+            .on_hover_text(format!("Put this sound in voice {} (its module opens)", VOICE_LETTERS[ch]));
+        text(ui, g, bx, y0 + 92.0, VOICE_LETTERS[ch], 11.0, Color32::from_rgb(20, 20, 22));
+        if r.clicked() {
+            chosen = Some(ch);
+        }
+    }
+    let cancel = g.r(cx - 36.0, y1 - 28.0, cx + 36.0, y1 - 11.0);
+    let cr = ui.interact(cancel, Id::new("module_picker_cancel"), g.sense(Sense::click()));
+    ui.painter().rect_filled(cancel, g.l(4.0), if cr.hovered() { Color32::from_rgb(80, 84, 82) } else { Color32::from_rgb(50, 54, 52) });
+    text(ui, g, cx, y1 - 19.5, "CANCEL", 7.5, INK);
+    if cr.clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        st.pending_module = None;
+        say(st, Some("Module sound not loaded".into()), now);
+        return;
+    }
+    if let Some(ch) = chosen {
+        st.pending_module = None;
+        let m = match bank::module_from_json(&body, access, state, ch) {
+            Ok(_) => {
+                st.open_module = Some(ch);
+                state.trig_req.fetch_or(1 << ch, Relaxed);
+                format!("Voice {}: {name}", VOICE_LETTERS[ch])
+            }
+            Err(e) => format!("Not a module file: {e}"),
+        };
+        say(st, Some(m), now);
+    }
+}
+
+impl UiState {
+    /// A message shown on the panel for a few seconds from the start (e.g. "Bank loaded").
+    pub fn notice(&mut self, m: String) {
+        self.message = m;
+        self.message_time = 0.0;
+    }
 }
 
 /// Open a file dialog on its own thread, one at a time (a second click while one is open does nothing).

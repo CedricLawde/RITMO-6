@@ -11,6 +11,8 @@ use ritmo6_core::params::{spec, ParamAccess, ParamId, NUM_PARAMS};
 use ritmo6_core::setup::{DeviceChange, DeviceView, Page, SetupHost};
 use ritmo6_core::state::SharedState;
 use ritmo6_core::ui;
+
+mod assoc;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -688,6 +690,22 @@ fn main() -> eframe::Result<()> {
 
     let store = Arc::new(Store::new());
     let state = Arc::new(SharedState::default());
+    // .ritmoj bank and .ritmom module files: their icons, and a double-click opens them here
+    // (not for pictures)
+    if shot.is_none() {
+        assoc::register_bank_files();
+    }
+    // a Ritmo-6 file given on the command line (double-click): a bank opens at once, a module
+    // sound waits for the person to pick its voice on the panel
+    let mut opened: Option<String> = None;
+    let mut pending_module: Option<(String, String)> = None;
+    if let Some(p) = assoc::ritmo_file_argument(&args) {
+        match ritmo6_core::bank::read_opened_file(&p) {
+            Ok(ritmo6_core::bank::OpenedFile::Bank(_)) => opened = Some(ritmo6_core::bank::open_bank_file(&p, &*store, &state)),
+            Ok(ritmo6_core::bank::OpenedFile::Module(name, text)) => pending_module = Some((name, text)),
+            Err(e) => opened = Some(e),
+        }
+    }
     // --kit <0..17 | mp7> loads that kit at start (17 = MP7), e.g. for pictures
     if let Some(k) = args.iter().position(|a| a == "--kit").and_then(|i| args.get(i + 1)).and_then(|k| {
         if k.eq_ignore_ascii_case("mp7") {
@@ -752,6 +770,10 @@ fn main() -> eframe::Result<()> {
                 state,
                 ui: {
                     let mut u = ui::UiState::default();
+                    if let Some(m) = opened.clone() {
+                        u.notice(m);
+                    }
+                    u.pending_module = pending_module.clone();
                     u.open_module = open_module;
                     u.fx_open = fx_open || flip.is_some();
                     u.fx_p = if fx_open { 1.0 } else { 0.0 };

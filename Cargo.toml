@@ -1,6 +1,6 @@
 [package]
 name = "ritmo6"
-version = "3.1.0"
+version = "3.2.2"
 edition = "2021"
 authors = ["Geranium"]
 license = "GPL-3.0"
@@ -35,6 +35,8 @@ midir = { version = "0.10", optional = true }
 # the same ASIO bindings cpal uses, to list ASIO drivers without loading them
 [target.'cfg(windows)'.dependencies]
 asio-sys = { version = "0.2.6", optional = true }
+# the standalone app links .ritmoj bank files to itself (icon, double-click), see src/assoc.rs
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_Shell"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

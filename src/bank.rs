@@ -250,6 +250,40 @@ fn dialog(kind: &str) -> rfd::FileDialog {
     rfd::FileDialog::new().add_filter(kind, &["json"])
 }
 
+/// Bank files (3.2): `.ritmoj`, which Windows shows with the program's icon and opens in the
+/// standalone app on a double-click. Banks saved before as `.json` still open.
+pub const BANK_EXTENSION: &str = "ritmoj";
+
+fn bank_save_dialog() -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter("Ritmo-6 bank", &[BANK_EXTENSION]).set_file_name(format!("bank.{BANK_EXTENSION}"))
+}
+
+fn bank_open_dialog() -> rfd::FileDialog {
+    rfd::FileDialog::new()
+        .add_filter("Ritmo-6 bank (.ritmoj, older .json)", &[BANK_EXTENSION, "json"])
+        .add_filter("Ritmo-6 bank", &[BANK_EXTENSION])
+        .add_filter("Older Ritmo-6 bank", &["json"])
+}
+
+/// A file name to save a bank under: `.ritmoj` added when it has another or no extension.
+pub fn bank_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(e) if e.eq_ignore_ascii_case(BANK_EXTENSION) => path,
+        _ => path.with_extension(BANK_EXTENSION),
+    }
+}
+
+/// Open a bank file given to the program (a double-click on a `.ritmoj`, or an older `.json`).
+pub fn open_bank_file(path: &std::path::Path, access: &dyn ParamAccess, state: &SharedState) -> String {
+    match std::fs::read_to_string(path) {
+        Ok(text) => match bank_from_json(&text, access, state) {
+            Ok(_) => format!("Bank loaded: {}", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()),
+            Err(e) => format!("Not a bank file: {e}"),
+        },
+        Err(e) => format!("Could not read the file: {e}"),
+    }
+}
+
 // ------------------------------------------------------------------ file dialogs off the GUI thread
 //
 // A Windows file dialog runs its own message loop until it closes. Opened from inside the plugin
@@ -297,7 +331,7 @@ fn spawn(job: impl FnOnce() -> Option<DialogDone> + Send + 'static) -> DialogTas
 pub fn save_bank_task(access: &dyn ParamAccess, state: &SharedState) -> DialogTask {
     let text = bank_to_json(access, state);
     spawn(move || {
-        let path = dialog("Ritmo-6 bank").set_file_name("bank.json").save_file()?;
+        let path = bank_path(bank_save_dialog().save_file()?);
         Some(DialogDone::Message(match std::fs::write(&path, text) {
             Ok(_) => "Bank saved".into(),
             Err(e) => format!("Save failed: {e}"),
@@ -308,7 +342,7 @@ pub fn save_bank_task(access: &dyn ParamAccess, state: &SharedState) -> DialogTa
 /// LOAD: pick and read the file on the dialog thread; the panel applies it.
 pub fn load_bank_task() -> DialogTask {
     spawn(|| {
-        let path = dialog("Ritmo-6 bank").pick_file()?;
+        let path = bank_open_dialog().pick_file()?;
         Some(match std::fs::read_to_string(&path) {
             Ok(text) => DialogDone::Bank(text),
             Err(e) => DialogDone::Message(format!("Could not read the file: {e}")),
@@ -316,11 +350,48 @@ pub fn load_bank_task() -> DialogTask {
     })
 }
 
+/// Module files (3.2.1): `.ritmom`, with the program's icon; a double-click opens the standalone
+/// app, which asks which voice gets the sound. Module files saved before as `.json` still open.
+pub const MODULE_EXTENSION: &str = "ritmom";
+
+/// A file name to save a module under: `.ritmom` added when it has another or no extension.
+pub fn module_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(e) if e.eq_ignore_ascii_case(MODULE_EXTENSION) => path,
+        _ => path.with_extension(MODULE_EXTENSION),
+    }
+}
+
+/// What a Ritmo-6 file given to the program holds.
+pub enum OpenedFile {
+    /// A bank's text.
+    Bank(String),
+    /// A module sound: the file's name and its text (the voice is asked).
+    Module(String, String),
+}
+
+/// Read a file given to the program (double-click) and tell a bank from a module by its content
+/// (`.json` files can be either), falling back on the extension.
+pub fn read_opened_file(path: &std::path::Path) -> Result<OpenedFile, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("Could not read the file: {e}"))?;
+    let format = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| v.get("format").and_then(|f| f.as_str()).map(|s| s.to_string()))
+        .unwrap_or_default();
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if format.starts_with("ritmo6-module") || (format.is_empty() && ext == MODULE_EXTENSION) {
+        Ok(OpenedFile::Module(name, text))
+    } else {
+        Ok(OpenedFile::Bank(text))
+    }
+}
+
 pub fn save_module_task(access: &dyn ParamAccess, state: &SharedState, ch: usize) -> DialogTask {
     let text = module_to_json(access, state, ch);
-    let name = format!("module_{}.json", VOICE_LETTERS[ch.min(NUM_CH - 1)]);
+    let name = format!("module_{}.{MODULE_EXTENSION}", VOICE_LETTERS[ch.min(NUM_CH - 1)]);
     spawn(move || {
-        let path = dialog("Ritmo-6 module").set_file_name(&name).save_file()?;
+        let path = module_path(rfd::FileDialog::new().add_filter("Ritmo-6 module", &[MODULE_EXTENSION]).set_file_name(&name).save_file()?);
         Some(DialogDone::Message(match std::fs::write(&path, text) {
             Ok(_) => "Module saved".into(),
             Err(e) => format!("Save failed: {e}"),
@@ -330,7 +401,11 @@ pub fn save_module_task(access: &dyn ParamAccess, state: &SharedState, ch: usize
 
 pub fn load_module_task(ch: usize) -> DialogTask {
     spawn(move || {
-        let path = dialog("Ritmo-6 module").pick_file()?;
+        let path = rfd::FileDialog::new()
+            .add_filter("Ritmo-6 module (.ritmom, older .json)", &[MODULE_EXTENSION, "json"])
+            .add_filter("Ritmo-6 module", &[MODULE_EXTENSION])
+            .add_filter("Older Ritmo-6 module", &["json"])
+            .pick_file()?;
         Some(match std::fs::read_to_string(&path) {
             Ok(text) => DialogDone::Module(ch, text),
             Err(e) => DialogDone::Message(format!("Could not read the file: {e}")),
@@ -386,7 +461,7 @@ pub fn load_sample_task(ch: usize) -> DialogTask {
 }
 
 pub fn save_bank_dialog(access: &dyn ParamAccess, state: &SharedState) -> Option<String> {
-    let path = dialog("Ritmo-6 bank").set_file_name("bank.json").save_file()?;
+    let path = bank_path(bank_save_dialog().save_file()?);
     match std::fs::write(&path, bank_to_json(access, state)) {
         Ok(_) => Some("Bank saved".into()),
         Err(e) => Some(format!("Save failed: {e}")),
@@ -394,7 +469,7 @@ pub fn save_bank_dialog(access: &dyn ParamAccess, state: &SharedState) -> Option
 }
 
 pub fn load_bank_dialog(access: &dyn ParamAccess, state: &SharedState) -> Option<String> {
-    let path = dialog("Ritmo-6 bank").pick_file()?;
+    let path = bank_open_dialog().pick_file()?;
     let text = std::fs::read_to_string(&path).ok()?;
     Some(match bank_from_json(&text, access, state) {
         Ok(_) => "Bank loaded".into(),
@@ -427,6 +502,48 @@ mod tests {
         };
         assert!(matches!(wait(&task), Some(Some(DialogDone::Message(m))) if m == "done"));
         assert!(matches!(wait(&cancelled), Some(None)));
+    }
+
+    #[test]
+    fn banks_are_saved_as_ritmoj_and_old_json_banks_still_open() {
+        use std::path::PathBuf;
+        assert_eq!(bank_path(PathBuf::from("C:/x/My bank")), PathBuf::from("C:/x/My bank.ritmoj"));
+        assert_eq!(bank_path(PathBuf::from("C:/x/a.json")), PathBuf::from("C:/x/a.ritmoj"));
+        assert_eq!(bank_path(PathBuf::from("C:/x/b.RITMOJ")), PathBuf::from("C:/x/b.RITMOJ"));
+        // a bank written by an older version (.json) opens through the double-click path
+        struct Mem(std::sync::Mutex<Vec<f32>>);
+        impl ParamAccess for Mem {
+            fn get(&self, id: ParamId) -> f32 {
+                self.0.lock().unwrap()[id.index()]
+            }
+            fn begin(&self, _: ParamId) {}
+            fn set(&self, id: ParamId, v: f32) {
+                self.0.lock().unwrap()[id.index()] = v;
+            }
+            fn end(&self, _: ParamId) {}
+        }
+        let m = Mem(std::sync::Mutex::new(ParamId::all().iter().map(|id| crate::params::spec(*id).default).collect()));
+        m.set(ParamId::Master, 3.25);
+        let state = SharedState::default();
+        let dir = std::env::temp_dir().join(format!("ritmo6-bank-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("old bank.json");
+        std::fs::write(&old, bank_to_json(&m, &state)).unwrap();
+        m.set(ParamId::Master, 9.0);
+        let msg = open_bank_file(&old, &m, &state);
+        assert!(msg.starts_with("Bank loaded"), "{msg}");
+        assert_eq!(m.get(ParamId::Master), 3.25);
+        assert!(open_bank_file(&dir.join("missing.ritmoj"), &m, &state).starts_with("Could not read"));
+        // module files: .ritmom; a double-clicked file is told apart by its content
+        assert_eq!(module_path(PathBuf::from("C:/x/kick")), PathBuf::from("C:/x/kick.ritmom"));
+        assert_eq!(module_path(PathBuf::from("C:/x/kick.json")), PathBuf::from("C:/x/kick.ritmom"));
+        let module = dir.join("kick.ritmom");
+        std::fs::write(&module, module_to_json(&m, &state, 0)).unwrap();
+        assert!(matches!(read_opened_file(&module), Ok(OpenedFile::Module(n, _)) if n == "kick.ritmom"));
+        let old_module = dir.join("old module.json");
+        std::fs::write(&old_module, module_to_json(&m, &state, 0)).unwrap();
+        assert!(matches!(read_opened_file(&old_module), Ok(OpenedFile::Module(..))), "an older .json module is a module");
+        assert!(matches!(read_opened_file(&old), Ok(OpenedFile::Bank(_))), "an older .json bank is a bank");
     }
 
     #[test]

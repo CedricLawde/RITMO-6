@@ -1,3 +1,36 @@
+# Ritmo-6 v3.2.2 (2026-12-14) — own icon for bank files
+
+| Change | Behaviour | Verified by |
+|---|---|---|
+| Bank icon | Asked by the person: `.ritmoj` no longer shows the program's own icon. `assets/icon-bank.ico` (the program's icon smaller, with a cream-framed badge: 2 x 4 lit pads and "BANK") is icon resource 3; `Ritmo6.Bank\DefaultIcon` = `"exe",-3` (rewritten at the next start of the app). | icon groups 1, 2, 3 read back from the built exe |
+
+Versions: 3.2.2 in both Cargo.toml, README, manuals, dist/LISEZ-MOI.
+
+---
+
+# Ritmo-6 v3.2.1 (2026-12-14) — .ritmom module files
+
+| Change | Behaviour | Verified by |
+|---|---|---|
+| Module files | Module SAVE writes `.ritmom`; module LOAD offers `.ritmom` and older `.json`. | test `banks_are_saved_as_ritmoj_and_old_json_banks_still_open` (extended) |
+| Own icon | `assets/icon-module.ico` (made from icon-256.png: the program's icon smaller, with an orange-framed "MOD" module badge with two knobs), embedded as icon resource 2; `.ritmom` → `Ritmo6.Module`, DefaultIcon `"exe",-2` (banks `"exe",-1`). | build |
+| Double-click | A `.ritmom` (or a `.json` whose `format` is a module) given on the command line opens a window over the panel: "Into which voice?" A–F, or CANCEL / Escape; the voice gets the sound (with its engine and sample) and its module opens. Files are told apart by their content, so older `.json` banks and modules both open right. | test (read_opened_file), screenshot shots/v3/module-picker.png |
+
+Versions: 3.2.1 in both Cargo.toml, README, manuals, dist/LISEZ-MOI.
+
+---
+
+# Ritmo-6 v3.2.0 (2026-12-14) — .ritmoj bank files
+
+| Change | Behaviour | Verified by |
+|---|---|---|
+| Bank files | SAVE (plugin and app) writes `.ritmoj` (extension added or replaced when another is typed); LOAD offers `.ritmoj` and older `.json` banks (same content, JSON). Module files stay `.json`. | test `banks_are_saved_as_ritmoj_and_old_json_banks_still_open` |
+| Windows link | `src/assoc.rs`: each start of the standalone app (not in `--screenshot` mode) writes, only when different, HKCU\Software\Classes `.ritmoj` → `Ritmo6.Bank` (DefaultIcon = the exe's icon, shell\open\command = `"exe" "%1"`), then SHChangeNotify(SHCNE_ASSOCCHANGED) so Explorer shows the icon at once. No admin rights; a moved program re-links on its next start. A bank file (`.ritmoj` or `.json`) given on the command line is opened at start and named on the panel. The plugins can't link files (no program of their own). Opening a file while the app already runs starts a second copy. | build; **not run here** (running the app would link the files to the build folder on this computer) |
+
+Versions: 3.2.0 in both Cargo.toml, README, manuals, dist/LISEZ-MOI.
+
+---
+
 # Ritmo-6 v3.1.0 (2026-12-13) — RESET in every module
 
 | Change | Behaviour | Verified by |
