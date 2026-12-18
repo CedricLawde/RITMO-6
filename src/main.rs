@@ -13,6 +13,8 @@ use ritmo6_core::state::SharedState;
 use ritmo6_core::ui;
 
 mod assoc;
+#[cfg(target_os = "macos")]
+mod macos;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -558,6 +560,21 @@ fn open_midi(name: &str, tx: mpsc::Sender<Midi>) -> Option<midir::MidiInputConne
         .ok()
 }
 
+/// What opening a Ritmo-6 file gave: a bank opens at once (with its message), a module sound
+/// waits for the person to pick its voice on the panel.
+enum Opened {
+    Notice(String),
+    Module(String, String),
+}
+
+fn open_ritmo_file(p: &std::path::Path, store: &Arc<Store>, state: &Arc<SharedState>) -> Opened {
+    match ritmo6_core::bank::read_opened_file(p) {
+        Ok(ritmo6_core::bank::OpenedFile::Bank(_)) => Opened::Notice(ritmo6_core::bank::open_bank_file(p, &**store, state)),
+        Ok(ritmo6_core::bank::OpenedFile::Module(name, text)) => Opened::Module(name, text),
+        Err(e) => Opened::Notice(e),
+    }
+}
+
 struct App {
     store: Arc<Store>,
     state: Arc<SharedState>,
@@ -572,6 +589,18 @@ struct App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // macOS: Ritmo-6 files opened from the Finder (at launch, or while the app runs)
+        #[cfg(target_os = "macos")]
+        {
+            macos::set_context(ctx);
+            let now = ctx.input(|i| i.time);
+            for p in macos::take_opened() {
+                match open_ritmo_file(&p, &self.store, &self.state) {
+                    Opened::Notice(m) => self.ui.notice_at(m, now),
+                    Opened::Module(name, text) => self.ui.pending_module = Some((name, text)),
+                }
+            }
+        }
         if !self.ui.setup.open && ctx.input(|i| i.key_pressed(egui::Key::Space)) {
             let r = self.state.running.load(Relaxed);
             self.state.running.store(!r, Relaxed);
@@ -694,16 +723,18 @@ fn main() -> eframe::Result<()> {
     // (not for pictures)
     if shot.is_none() {
         assoc::register_bank_files();
+        // macOS: a double-click sends the file in an event, not on the command line
+        #[cfg(target_os = "macos")]
+        macos::listen_for_opened_files();
     }
     // a Ritmo-6 file given on the command line (double-click): a bank opens at once, a module
     // sound waits for the person to pick its voice on the panel
     let mut opened: Option<String> = None;
     let mut pending_module: Option<(String, String)> = None;
     if let Some(p) = assoc::ritmo_file_argument(&args) {
-        match ritmo6_core::bank::read_opened_file(&p) {
-            Ok(ritmo6_core::bank::OpenedFile::Bank(_)) => opened = Some(ritmo6_core::bank::open_bank_file(&p, &*store, &state)),
-            Ok(ritmo6_core::bank::OpenedFile::Module(name, text)) => pending_module = Some((name, text)),
-            Err(e) => opened = Some(e),
+        match open_ritmo_file(&p, &store, &state) {
+            Opened::Notice(m) => opened = Some(m),
+            Opened::Module(name, text) => pending_module = Some((name, text)),
         }
     }
     // --kit <0..17 | mp7> loads that kit at start (17 = MP7), e.g. for pictures

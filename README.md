@@ -4,7 +4,7 @@
 
 **A free and open-source six-voice drum machine by Geranium.**
 
-**VST3 · CLAP · Standalone | Windows 64-bit | GPL-3.0**
+**VST3 · CLAP · Standalone | Windows 64-bit · macOS (Apple Silicon + Intel) | GPL-3.0**
 
 [Download Ritmo-6](https://github.com/CedricLawde/RITMO-6/releases/latest) · [Official website](https://www.geraniumproduction.be/ritmo6) · [User manual](#documentation)
 
@@ -106,11 +106,11 @@ Ritmo-6 supports internal clock and host tempo synchronization, with 1/8, 1/8 tr
 | `.r6p` | Individual patterns |
 | `.r6s` | Pattern sets |
 
-Legacy JSON banks and modules remain supported. Bank and module files can be opened directly in the Windows standalone application.
+Legacy JSON banks and modules remain supported. Bank and module files can be opened directly in the standalone application, on Windows and macOS.
 
 ## Formats and compatibility
 
-Ritmo-6 is available as VST3, CLAP and a standalone application for 64-bit Windows. The standalone supports WASAPI and ASIO audio drivers, configurable audio settings and MIDI inputs.
+Ritmo-6 is available as VST3, CLAP and a standalone application for 64-bit Windows and for macOS 11 or later (Apple Silicon and Intel). The standalone supports WASAPI and ASIO audio drivers on Windows and CoreAudio on macOS, configurable audio settings and MIDI inputs.
 
 The SETUP menu provides five interface scaling options (60, 80, 100, 130 and 160%) and an optional manual check for new releases.
 
@@ -120,6 +120,18 @@ Download the latest files from the [Releases](https://github.com/CedricLawde/RIT
 - `Ritmo-6.clap` → copy to `C:\Program Files\Common Files\CLAP`
 - `Ritmo-6.exe` → standalone app (space bar = start/stop). Start it once from where you keep it so that Windows
   links `.ritmoj` and `.ritmom` files to it.
+
+On macOS (Apple Silicon and Intel, macOS 11 or later), unzip `Ritmo-6-macOS.zip`:
+- `Ritmo-6.vst3` → copy to `~/Library/Audio/Plug-Ins/VST3`
+- `Ritmo-6.clap` → copy to `~/Library/Audio/Plug-Ins/CLAP`
+- `Ritmo-6.app` → copy to `Applications`. The Finder then shows `.ritmoj` and `.ritmom` files with their icons,
+  and a double-click opens them in the app.
+
+The macOS files are not notarized by Apple, so the first time macOS may say they can't be checked: open
+**System Settings → Privacy & Security** and click **Open Anyway**, or run
+`xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/Ritmo-6.vst3` (and the same for the `.clap` and the
+`.app`). No Audio Unit yet, so Logic Pro and GarageBand can't load it (Ableton Live, Bitwig, Reaper, Cubase,
+Studio One can).
 
 Then rescan plugins in your DAW. The plugin appears under the vendor **Geranium**.
 
@@ -140,6 +152,11 @@ ASIO in the standalone app: `cargo build --release --features ritmo6/asio` with 
 Steinberg's ASIO SDK (used under its GPL-3 option) and `LIBCLANG_PATH` to a folder holding `libclang.dll`.
 `bundle.ps1` fetches both into `target/` by itself (the SDK from steinberg.net, libclang with pip) and falls back
 to a WASAPI-only build if it can't. ASIO is a trademark of Steinberg Media Technologies GmbH.
+On macOS, `./bundle.sh` builds and fills `dist/` with `Ritmo-6.app`, `Ritmo-6.vst3`, `Ritmo-6.clap` and
+`Ritmo-6-macOS.zip` (universal Apple Silicon + Intel once `rustup target add x86_64-apple-darwin` is done);
+`./bundle.sh --install` also copies them into place. They are signed ad hoc: they run on the Mac that built them,
+but other Macs need a Developer ID signature and notarization (`SIGN_ID="Developer ID Application: …" ./bundle.sh`,
+then `xcrun notarytool`).
 `cargo test --release` runs the tests. Changes and how they were checked are listed in [AUDIT.md](AUDIT.md).
 
 ## Documentation

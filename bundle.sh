@@ -72,24 +72,70 @@ EOF
 rm -rf "$DIST"
 mkdir -p "$DIST"
 
-# --- icon: assets/icon.png -> AppIcon.icns
-ICONSET=target/AppIcon.iconset
-rm -rf "$ICONSET"; mkdir -p "$ICONSET"
-for s in 16 32 128 256 512; do
-    sips -z $s $s assets/icon.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-    sips -z $((s * 2)) $((s * 2)) assets/icon.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
-done
-iconutil -c icns "$ICONSET" -o target/AppIcon.icns
+# --- icons: a PNG -> .icns, with every size the PNG is big enough for
+icns() { # icns <png> <out.icns>
+    local set="target/$(basename "$2" .icns).iconset" big
+    big=$(sips -g pixelWidth "$1" | sed -n 's/.*pixelWidth: //p')
+    rm -rf "$set"; mkdir -p "$set"
+    for s in 16 32 128 256 512; do
+        [ $s -le "$big" ] && sips -z $s $s "$1" --out "$set/icon_${s}x${s}.png" >/dev/null
+        [ $((s * 2)) -le "$big" ] && sips -z $((s * 2)) $((s * 2)) "$1" --out "$set/icon_${s}x${s}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$set" -o "$2"
+}
+icns assets/icon.png target/AppIcon.icns
+# bank (.ritmoj) and module (.ritmom) files: the program's icon with their badge, as on Windows
+icns assets/icon-bank.png target/BankIcon.icns
+icns assets/icon-module.png target/ModuleIcon.icns
 
 # --- standalone app
 APP="$DIST/$NAME.app/Contents"
 mkdir -p "$APP/MacOS" "$APP/Resources"
 merge ritmo6 "$APP/MacOS/$NAME"
-cp target/AppIcon.icns "$APP/Resources/AppIcon.icns"
+cp target/AppIcon.icns target/BankIcon.icns target/ModuleIcon.icns "$APP/Resources/"
+# .ritmoj / .ritmom: declared as Ritmo-6's own file types (their icons in the Finder, a
+# double-click opens them in the app, see src/macos.rs). The Finder learns them when the app is
+# first copied to /Applications (or opened).
+doctype() { # doctype <name> <uti> <icon> <extension>
+    cat <<EOF
+        <dict>
+            <key>CFBundleTypeName</key><string>$1</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>CFBundleTypeIconFile</key><string>$3</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>LSItemContentTypes</key><array><string>$2</string></array>
+        </dict>
+EOF
+}
+utype() { # utype <name> <uti> <icon> <extension>
+    cat <<EOF
+        <dict>
+            <key>UTTypeIdentifier</key><string>$2</string>
+            <key>UTTypeDescription</key><string>$1</string>
+            <key>UTTypeIconFile</key><string>$3</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.content</string></array>
+            <key>UTTypeTagSpecification</key><dict>
+                <key>public.filename-extension</key><array><string>$4</string></array>
+            </dict>
+        </dict>
+EOF
+}
+BANK=("Ritmo-6 bank" com.geranium.ritmo6.bank BankIcon ritmoj)
+MODULE=("Ritmo-6 module sound" com.geranium.ritmo6.module ModuleIcon ritmom)
 plist "$APP/Info.plist" "$NAME" com.geranium.ritmo6.app APPL \
-'    <key>CFBundleIconFile</key><string>AppIcon</string>
+"    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
-    <key>NSMicrophoneUsageDescription</key><string>Ritmo-6 opens the audio device to play its sound.</string>'
+    <key>NSMicrophoneUsageDescription</key><string>Ritmo-6 opens the audio device to play its sound.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+$(doctype "${BANK[@]}")
+$(doctype "${MODULE[@]}")
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+$(utype "${BANK[@]}")
+$(utype "${MODULE[@]}")
+    </array>"
 printf 'APPL????' > "$APP/PkgInfo"
 
 # --- plugins: the same dylib in a VST3 and in a CLAP bundle
@@ -123,5 +169,7 @@ if [ "${1:-}" = "--install" ]; then
     cp -R "$DIST/$NAME.vst3" ~/Library/Audio/Plug-Ins/VST3/
     cp -R "$DIST/$NAME.clap" ~/Library/Audio/Plug-Ins/CLAP/
     cp -R "$DIST/$NAME.app" /Applications/
+    # the Finder shows .ritmoj / .ritmom with their icons at once
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/$NAME.app" || true
     echo "Installed in /Applications and ~/Library/Audio/Plug-Ins."
 fi

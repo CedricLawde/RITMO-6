@@ -28,3 +28,7 @@ windows = { version = "0.56", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# files dropped on the plugin window (the view's drag answers), see src/drop.rs
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"

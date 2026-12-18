@@ -623,7 +623,7 @@ impl Plugin for Ritmo6 {
                 // sample files dropped on the plugin window (from the host's browser or the
                 // Explorer): handed to the panel with where they landed
                 drops.watch(editor_state.parent_window());
-                let ppp = ctx.pixels_per_point().max(0.1);
+                let ppp = if drop::POSITION_IN_PIXELS { ctx.pixels_per_point().max(0.1) } else { 1.0 };
                 for (path, x, y) in drops.take() {
                     st.dropped.push((path, Some(egui::pos2(x / ppp, y / ppp))));
                 }
