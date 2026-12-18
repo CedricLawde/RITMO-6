@@ -43,6 +43,9 @@ winresource = "0.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "0.30"
+# .ritmoj / .ritmom files opened from the Finder (an "open documents" event), see src/macos.rs
+objc2 = "0.6"
+block2 = "0.6"
 
 [workspace]
 members = ["plugin"]

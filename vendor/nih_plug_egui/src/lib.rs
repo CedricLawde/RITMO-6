@@ -76,7 +76,7 @@ pub struct EguiState {
     #[serde(skip)]
     open: AtomicBool,
 
-    /// Ritmo-6: the host's window the editor was opened in (a Win32 HWND as a number, 0 when
+    /// Ritmo-6: the host's window the editor was opened in (a Win32 HWND or, on macOS, an NSView, as a number, 0 when
     /// unknown or not on Windows), so the plugin can find its own window inside it.
     #[serde(skip)]
     parent_window: AtomicIsize,
@@ -107,7 +107,7 @@ impl EguiState {
         })
     }
 
-    /// Ritmo-6: the host window the editor is open in (Win32 HWND), 0 when unknown.
+    /// Ritmo-6: the host window the editor is open in (Win32 HWND or macOS NSView), 0 when unknown.
     pub fn parent_window(&self) -> isize {
         self.parent_window.load(Ordering::Acquire)
     }

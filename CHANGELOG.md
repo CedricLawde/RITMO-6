@@ -22,6 +22,12 @@ Historical release notes, preserved from the original README.
 
 ## Version details
 
+### macOS (3.2.2)
+Version 3 on macOS: `Ritmo-6-macOS.zip` with the standalone app, the VST3 and the CLAP (universal: Apple Silicon and
+Intel, macOS 11 or later). `.ritmoj` banks and `.ritmom` module sounds have their icons in the Finder and open in
+the app on a double-click, also while it is already running. WAV files can be dragged onto the plugin window in the
+DAW (from its browser or the Finder), as on Windows. Nothing changes on Windows.
+
 ### 3.2.2
 Bank files (`.ritmoj`) get their own icon: Ritmo-6's with a "BANK" badge (lit pads on a cream frame), told apart
 from the program's own icon and from module files.

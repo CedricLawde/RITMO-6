@@ -72,9 +72,10 @@ where
         let egui_state = self.egui_state.clone();
 
         // Ritmo-6: remember the host window, so the plugin can accept files dropped on its own
-        // window inside it (Windows)
+        // window inside it (Windows: the host's HWND; macOS: the host's NSView)
         self.egui_state.set_parent_window(match parent {
             ParentWindowHandle::Win32Hwnd(hwnd) => hwnd as isize,
+            ParentWindowHandle::AppKitNsView(view) => view as isize,
             _ => 0,
         });
         let (unscaled_width, unscaled_height) = self.egui_state.size();

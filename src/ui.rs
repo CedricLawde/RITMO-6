@@ -394,6 +394,12 @@ impl UiState {
         self.message = m;
         self.message_time = 0.0;
     }
+
+    /// A message shown on the panel for a few seconds from `now` (the panel's clock).
+    pub fn notice_at(&mut self, m: String, now: f64) {
+        self.message = m;
+        self.message_time = now;
+    }
 }
 
 /// Open a file dialog on its own thread, one at a time (a second click while one is open does nothing).
