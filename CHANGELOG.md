@@ -22,6 +22,13 @@ Historical release notes, preserved from the original README.
 
 ## Version details
 
+### 3.3.0
+- **KEYB CTRL** has its LED, lit when it is on.
+- With KEYB CTRL on, the DAW's play no longer starts the sequencer: Ritmo-6 waits for a start key (note 58 and up),
+  plays from the first step at the DAW's tempo while it is held, and stops when it is released.
+- In the plugin, KEYB CTRL is now off by default, and projects saved with earlier versions open with it off, so they
+  still start with the DAW. Switch it on to pick programs and play from MIDI keys.
+
 ### macOS (3.2.2)
 Version 3 on macOS: `Ritmo-6-macOS.zip` with the standalone app, the VST3 and the CLAP (universal: Apple Silicon and
 Intel, macOS 11 or later). `.ritmoj` banks and `.ritmom` module sounds have their icons in the Finder and open in

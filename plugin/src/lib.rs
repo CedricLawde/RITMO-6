@@ -557,6 +557,8 @@ pub struct Ritmo6 {
 impl Default for Ritmo6 {
     fn default() -> Self {
         let state = Arc::new(SharedState::default());
+        // off in a host, so the sequencer follows its play button until the person wants the keys
+        state.keyb_ctrl.store(false, std::sync::atomic::Ordering::Relaxed);
         Ritmo6 {
             params: Arc::new(RitmoParams::new(state.clone())),
             state,

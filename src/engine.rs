@@ -286,7 +286,10 @@ impl Engine {
                 self.host_tempo = t;
             }
         }
-        self.host_active = vals.sync && transport.playing && transport.pos_beats.is_some();
+        // KEYB CTRL: the host's play doesn't start the sequencer, the start keys (58+) do. It then
+        // runs from its first step on the internal clock, at the host's tempo when synced.
+        let keyb = state.keyb_ctrl.load(Relaxed);
+        self.host_active = vals.sync && !keyb && transport.playing && transport.pos_beats.is_some();
         if self.host_active {
             self.block_pos0 = transport.pos_beats.unwrap_or(0.0);
             self.beats_per_sample = self.host_tempo / 60.0 / self.sr as f64;
@@ -844,6 +847,7 @@ mod tests {
     #[test]
     fn host_sync_follows_position() {
         let state = SharedState::default();
+        state.keyb_ctrl.store(false, Relaxed); // the host's play starts it
         let mut vals = defaults();
         vals.sync = true;
         vals.tempo = 6.0; // 5..6.9 V -> 1/16
@@ -943,6 +947,7 @@ mod tests {
     #[test]
     fn host_sync_drift_keeps_every_step_once() {
         let state = SharedState::default();
+        state.keyb_ctrl.store(false, Relaxed); // the host's play starts it
         let mut vals = defaults();
         vals.sync = true;
         vals.tempo = 6.0; // 1/16
@@ -1132,6 +1137,7 @@ mod tests {
     #[test]
     fn host_sync_places_each_voice_in_its_own_loop() {
         let state = empty_state();
+        state.keyb_ctrl.store(false, Relaxed); // the host's play starts it
         state.set_voice_length(0, 0, 3);
         let mut vals = defaults();
         vals.sync = true;
@@ -1288,6 +1294,7 @@ mod tests {
     #[test]
     fn host_sync_finds_its_place_in_the_chain() {
         let state = chain_state();
+        state.keyb_ctrl.store(false, Relaxed); // the host's play starts it
         state.chain[2].store(0, Relaxed); // chain: program 1 (4 steps), program 2 (8 steps)
         state.chain_on.store(true, Relaxed);
         let mut vals = defaults();
@@ -1302,6 +1309,89 @@ mod tests {
             assert_eq!(state.chain_slot.load(Relaxed), slot, "at beat {beats}");
             assert_eq!(state.program(), prog, "at beat {beats}");
             assert_eq!(state.cur_step.load(Relaxed), step, "at beat {beats}");
+        }
+    }
+
+    /// Plays `blocks` blocks of 480 samples with the host playing from beat 0 at 120 BPM.
+    /// `notes`: (block, sample in the block, on, note). Returns the samples where voice A was struck.
+    fn host_play(state: &SharedState, blocks: usize, notes: &[(usize, usize, bool, u8)]) -> Vec<usize> {
+        for ch in 0..NUM_CH {
+            for s in 0..16 {
+                state.set_step(0, ch, s, ch == 0 && s % 4 == 0);
+            }
+        }
+        let mut vals = defaults();
+        vals.sync = true;
+        vals.tempo = 6.0; // 1/16: 6000 samples per step
+        vals.tempo_drift = 0.5; // centre = no drift
+        vals.swing = 0.0;
+        vals.voices[0].nudge = 0.0;
+        let mut e = Engine::new(48000.0);
+        let mut struck = vec![];
+        for b in 0..blocks {
+            let pos = (b * 480) as f64 / 24000.0;
+            e.begin_block(state, &vals, &Transport { playing: true, pos_beats: Some(pos), tempo: Some(120.0) });
+            for i in 0..480 {
+                for &(_, _, on, note) in notes.iter().filter(|n| n.0 == b && n.1 == i) {
+                    if on {
+                        e.note_on(state, 0, note, 1.0);
+                    } else {
+                        e.note_off(state, 0, note);
+                    }
+                }
+                let before = state.hits[0].load(Relaxed);
+                e.next_frame(state, &vals);
+                if state.hits[0].load(Relaxed) != before {
+                    struck.push(b * 480 + i);
+                }
+            }
+        }
+        struck
+    }
+
+    #[test]
+    fn keyb_ctrl_waits_for_a_start_key_when_the_host_plays() {
+        let state = SharedState::default();
+        state.keyb_ctrl.store(true, Relaxed);
+        assert!(host_play(&state, 200, &[]).is_empty(), "played without a note");
+        assert_eq!(state.cur_step.load(Relaxed), -1);
+        // a program key picks the program but doesn't start
+        assert!(host_play(&state, 100, &[(10, 0, true, PROGRAM_NOTE)]).is_empty());
+        // a start key off the grid: first step at once, then the host's tempo, until released
+        let start = 30 * 480 + 100;
+        let hits = host_play(&state, 200, &[(30, 100, true, START_NOTE), (140, 0, false, START_NOTE)]);
+        assert_eq!(hits.len(), 3, "{hits:?}");
+        for (k, h) in hits.iter().enumerate() {
+            assert!((*h as i64 - (start + k * 24000) as i64).abs() <= 1, "{hits:?}");
+        }
+        assert!(!state.running.load(Relaxed));
+    }
+
+    #[test]
+    fn without_keyb_ctrl_the_host_starts_the_sequencer() {
+        let state = SharedState::default();
+        state.keyb_ctrl.store(false, Relaxed);
+        let hits = host_play(&state, 200, &[]);
+        assert_eq!(hits.len(), 4, "{hits:?}");
+        assert_eq!(hits[0], 0);
+    }
+
+    #[test]
+    fn files_from_before_keyb_ctrl_waited_never_switch_it_on() {
+        let old: crate::state::PatternData = serde_json::from_str(
+            r#"{"steps":[[1,0,0,0,0,0]],"lengths":[16],"program":0,"midi_channel":0,"keyb_ctrl":true}"#,
+        )
+        .unwrap();
+        for now in [false, true] {
+            let s = SharedState::default();
+            s.keyb_ctrl.store(now, Relaxed);
+            s.restore(&old);
+            assert_eq!(s.keyb_ctrl.load(Relaxed), now);
+            // new files keep the choice
+            let copy = SharedState::default();
+            copy.keyb_ctrl.store(!now, Relaxed);
+            copy.restore(&serde_json::from_str(&serde_json::to_string(&s.snapshot()).unwrap()).unwrap());
+            assert_eq!(copy.keyb_ctrl.load(Relaxed), now);
         }
     }
 

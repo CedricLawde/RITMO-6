@@ -1070,11 +1070,12 @@ fn draw_main(ui: &mut egui::Ui, g: G, access: &dyn ParamAccess, state: &SharedSt
     text(ui, g, 87.0, 412.0, "STOP / START", 8.5, INK);
     let kb = state.keyb_ctrl.load(Relaxed);
     if toggle_switch(ui, g, Id::new("keyb"), 87.0, 436.0, kb)
-        .on_hover_text("KEYB CTRL: MIDI keys 42-57 pick programs, 58+ start/stop")
+        .on_hover_text("KEYB CTRL: MIDI keys 42-57 pick programs, hold 58+ to play. In a DAW, Ritmo-6 then waits for a key instead of starting with the host.")
         .clicked()
     {
         state.keyb_ctrl.store(!kb, Relaxed);
     }
+    ui.painter().circle_filled(g.p(110.0, 436.0), g.l(3.0), if kb { RED_LED } else { Color32::from_rgb(70, 20, 18) });
     text(ui, g, 87.0, 451.0, "KEYB CTRL", 7.5, INK);
 
     // SOUND selector: MINI (first-day engine), ORIGINAL (decoded model), MP7 (Mini Pops 7 style)
