@@ -47,7 +47,8 @@ pub struct SharedState {
     pub solo: AtomicU8,
     /// 0 = all channels, 1..=16.
     pub midi_channel: AtomicU8,
-    /// Keyboard control of programs and start/stop.
+    /// Keyboard control of programs and start/stop. On: the host's play doesn't start the
+    /// sequencer, it waits for a start key.
     pub keyb_ctrl: AtomicBool,
     /// Bit mask of voices the editor wants to hear now (TRIG buttons).
     pub trig_req: AtomicU8,
@@ -92,6 +93,10 @@ pub struct PatternData {
     pub program: u8,
     pub midi_channel: u8,
     pub keyb_ctrl: bool,
+    /// False in files saved when KEYB CTRL was on by default and didn't hold back the host's
+    /// play: their "on" isn't a choice to wait for a key, so `restore` doesn't switch it on.
+    #[serde(default)]
+    pub keyb_waits: bool,
     #[serde(default)]
     pub kit: u8,
     #[serde(default)]
@@ -323,6 +328,7 @@ impl SharedState {
             program: self.program.load(Relaxed),
             midi_channel: self.midi_channel.load(Relaxed),
             keyb_ctrl: self.keyb_ctrl.load(Relaxed),
+            keyb_waits: true,
             kit: self.kit.load(Relaxed),
             multi: (0..NUM_PROGS)
                 .map(|p| (0..NUM_CH).map(|c| self.multi[p][c].load(Relaxed)).collect())
@@ -401,7 +407,9 @@ impl SharedState {
         }
         self.program.store(d.program.min(NUM_PROGS as u8 - 1), Relaxed);
         self.midi_channel.store(d.midi_channel.min(16), Relaxed);
-        self.keyb_ctrl.store(d.keyb_ctrl, Relaxed);
+        if d.keyb_waits || !d.keyb_ctrl {
+            self.keyb_ctrl.store(d.keyb_ctrl, Relaxed);
+        }
         self.kit.store(d.kit.min(crate::params::MP7_KIT_CHOICE as u8), Relaxed);
         let mode = d.pad_mode.unwrap_or(if d.multiply_mode { PAD_MULTI } else { PAD_NOTE });
         self.pad_mode.store(mode.min(NUM_PAD_MODES - 1), Relaxed);
