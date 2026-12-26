@@ -41,6 +41,15 @@ $features = @()
 try {
     $env:CPAL_ASIO_DIR = Get-AsioSdk
     $env:LIBCLANG_PATH = Get-Libclang
+    # ASIO SDK 2.3.5 includes its headers from the SDK's root folder, which asio-sys 0.2.6 doesn't
+    # pass on: CL gives it to the C++ compiler, BINDGEN_EXTRA_CLANG_ARGS to libclang. The define lets
+    # a libclang older than Visual Studio's headers expect read them (bindings only, not the compiled code).
+    $clArg = "/I`"$env:CPAL_ASIO_DIR`""
+    if (-not "$env:CL".Contains($clArg)) { $env:CL = "$clArg $env:CL".Trim() }
+    $clangArgs = "`"-I$($env:CPAL_ASIO_DIR.Replace('\', '/'))`" -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+    if (-not "$env:BINDGEN_EXTRA_CLANG_ARGS".Contains($clangArgs)) {
+        $env:BINDGEN_EXTRA_CLANG_ARGS = "$clangArgs $env:BINDGEN_EXTRA_CLANG_ARGS".Trim()
+    }
     $features = @("--features", "ritmo6/asio")
     Write-Host "ASIO: SDK in $env:CPAL_ASIO_DIR, libclang in $env:LIBCLANG_PATH"
 } catch {
