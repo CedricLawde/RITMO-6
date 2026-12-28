@@ -6,7 +6,7 @@
 
 **VST3 · CLAP · Standalone | Windows 64-bit · macOS (Apple Silicon + Intel) | GPL-3.0**
 
-[Download Ritmo-6](https://github.com/CedricLawde/RITMO-6/releases/latest) · [Official website](https://www.geraniumproduction.be/ritmo6) · [User manual](#documentation)
+[Download Ritmo-6](https://github.com/CedricLawde/RITMO-6/releases/latest) · [Official website](https://www.geraniumproduction.be/ritmo6) · [User manual](https://cedriclawde.github.io/RITMO-6/)
 
 ![Ritmo-6 front panel](manual/panel.png)
 
@@ -161,10 +161,11 @@ then `xcrun notarytool`).
 
 ## Documentation
 
-The illustrated two-page user manual covers the sequencer, mixer, effects and all four sound engines.
+The illustrated user manual covers the sequencer, mixer, effects and all four sound engines.
 
-- English: [Page 1](manual/user-manual-ritmo6.png) · [Page 2](manual/user-manual-ritmo6-2.png)
-- French: [Page 1](manual/mode-emploi-ritmo6.png) · [Page 2](manual/mode-emploi-ritmo6-2.png)
+- Online: [English](https://cedriclawde.github.io/RITMO-6/) · [Français](https://cedriclawde.github.io/RITMO-6/fr/)
+- English, as images: [Page 1](manual/user-manual-ritmo6.png) · [Page 2](manual/user-manual-ritmo6-2.png)
+- French, as images: [Page 1](manual/mode-emploi-ritmo6.png) · [Page 2](manual/mode-emploi-ritmo6-2.png)
 - [Development history](CHANGELOG.md) · [Technical audit](AUDIT.md) · [Audio routing](ROUTING.md) · [Retrigger saturation](SATURATION.md)
 
 ## Project philosophy and development status
