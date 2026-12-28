@@ -203,12 +203,20 @@ impl Engine {
         }
     }
 
-    pub fn reset(&mut self) {
+    /// The host clears the plugin (playback or export restarted, state loaded). The note-off of a
+    /// start key held at that moment may never come, so the key is released here and the sequencer
+    /// it was holding stops. Started from the STOP / START switch, it keeps running.
+    pub fn reset(&mut self, state: &SharedState) {
+        if self.held_start_keys > 0 {
+            self.held_start_keys = 0;
+            state.running.store(false, Relaxed);
+            // a start key in the very next block is a new START
+            self.was_running = false;
+        }
         self.voices = std::array::from_fn(|i| Voice::new(0x9E37_79B9u32.wrapping_mul(i as u32 + 1)));
         self.sample_seen = [u32::MAX; NUM_CH];
         self.counter = 0.0;
         self.host_next = i64::MIN;
-        self.held_start_keys = 0;
         self.pending = [0; NUM_CH];
         self.nudged = [[NO_QUEUE; 2]; NUM_CH];
         self.abs_steps = 0;
@@ -1365,6 +1373,63 @@ mod tests {
             assert!((*h as i64 - (start + k * 24000) as i64).abs() <= 1, "{hits:?}");
         }
         assert!(!state.running.load(Relaxed));
+    }
+
+    /// Runs one 480-sample block with the host stopped and returns how often voices A and B were struck.
+    fn block_hits(e: &mut Engine, state: &SharedState, vals: &Values) -> [u32; 2] {
+        let before = [0, 1].map(|c| state.hits[c].load(Relaxed));
+        for _ in 0..480 {
+            e.next_frame(state, vals);
+        }
+        [0, 1].map(|c| state.hits[c].load(Relaxed) - before[c])
+    }
+
+    #[test]
+    fn a_reset_releases_the_start_keys() {
+        // An export that ends in the middle of a start note: the host resets the plugin and the
+        // note-off never comes.
+        let state = empty_state();
+        state.set_step(0, 0, 0, true);
+        state.set_step(0, 1, 0, true);
+        let mut vals = defaults();
+        vals.voices[0].nudge = 0.0;
+        vals.voices[1].nudge = -0.5; // early: plays its first step at once on a real START only
+        let mut e = Engine::new(48000.0);
+        e.begin_block(&state, &vals, &Transport::default());
+        e.note_on(&state, 0, START_NOTE, 1.0);
+        e.note_on(&state, 0, START_NOTE + 1, 1.0);
+        assert_eq!(block_hits(&mut e, &state, &vals), [1, 1]);
+
+        e.reset(&state);
+        assert!(!state.running.load(Relaxed), "still running after the reset");
+        e.begin_block(&state, &vals, &Transport::default());
+        assert_eq!(state.cur_step.load(Relaxed), -1);
+        assert_eq!(block_hits(&mut e, &state, &vals), [0, 0], "played without a note");
+
+        // reset, then a start key before any frame: a real START, from the first step
+        e.note_on(&state, 0, START_NOTE, 1.0);
+        block_hits(&mut e, &state, &vals);
+        e.reset(&state);
+        e.begin_block(&state, &vals, &Transport::default());
+        e.note_on(&state, 0, START_NOTE, 1.0);
+        assert_eq!(block_hits(&mut e, &state, &vals), [1, 1]);
+        e.note_off(&state, 0, START_NOTE);
+        assert!(!state.running.load(Relaxed));
+    }
+
+    #[test]
+    fn a_reset_leaves_the_start_switch_alone() {
+        let state = SharedState::default();
+        let mut e = Engine::new(48000.0);
+        state.running.store(true, Relaxed); // STOP / START switch
+        e.reset(&state);
+        assert!(state.running.load(Relaxed));
+        // a key already released no longer counts
+        e.note_on(&state, 0, START_NOTE, 1.0);
+        e.note_off(&state, 0, START_NOTE);
+        state.running.store(true, Relaxed);
+        e.reset(&state);
+        assert!(state.running.load(Relaxed));
     }
 
     #[test]
