@@ -656,7 +656,7 @@ impl Plugin for Ritmo6 {
     }
 
     fn reset(&mut self) {
-        self.engine.reset();
+        self.engine.reset(&self.state);
     }
 
     fn process(

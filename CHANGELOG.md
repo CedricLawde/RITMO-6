@@ -22,6 +22,11 @@ Historical release notes, preserved from the original README.
 
 ## Version details
 
+### Unreleased
+- **KEYB CTRL**: the sequencer no longer stays running when the DAW resets the plugin while a start key (note 58 and
+  up) is held, for example when an export ends in the middle of a long note: the next export or playback could then
+  play where there was no note. A sequencer started from the STOP / START switch keeps running, as before.
+
 ### 3.3.0
 - **KEYB CTRL** has its LED, lit when it is on.
 - With KEYB CTRL on, the DAW's play no longer starts the sequencer: Ritmo-6 waits for a start key (note 58 and up),

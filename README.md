@@ -174,6 +174,10 @@ Ritmo-6 is an independent, non-commercial project developed primarily as a creat
 
 Ritmo-6 is considered **feature-complete**. No further major development is currently planned. The source code remains freely available to anyone interested in studying, modifying or extending the instrument under the terms of its open-source license.
 
+### Next release
+
+To do: publish the next maintenance release. A first fix is already in the source code (KEYB CTRL: the sequencer could stay running after the DAW reset the plugin while a start key was held, see the [changelog](CHANGELOG.md)). I am waiting for some user feedback, and any other fixes it may bring, before producing it. If you run into a problem, please [open an issue](https://github.com/CedricLawde/RITMO-6/issues).
+
 ## Credits and acknowledgements
 
 **Concept, development and interface design:** Cédric Lawde / Geranium
