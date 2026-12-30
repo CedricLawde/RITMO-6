@@ -22,7 +22,7 @@ Historical release notes, preserved from the original README.
 
 ## Version details
 
-### Unreleased
+### 3.3.1
 - **KEYB CTRL**: the sequencer no longer stays running when the DAW resets the plugin while a start key (note 58 and
   up) is held, for example when an export ends in the middle of a long note: the next export or playback could then
   play where there was no note. A sequencer started from the STOP / START switch keeps running, as before.
